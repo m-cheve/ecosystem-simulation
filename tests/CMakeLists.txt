@@ -7,6 +7,7 @@ FetchContent_MakeAvailable(Catch2)
 add_executable(ecosim_tests
   test_world.cpp
   test_fixed_timestep.cpp
+  test_vec2.cpp
 )
 target_link_libraries(ecosim_tests PRIVATE ecosim::core Catch2::Catch2WithMain)
 include(Catch)
