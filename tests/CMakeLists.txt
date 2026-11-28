@@ -9,6 +9,8 @@ add_executable(ecosim_tests
   test_fixed_timestep.cpp
   test_vec2.cpp
   test_simulation_config.cpp
+  test_world_agents.cpp
+  test_world_edge_cases.cpp
 )
 target_link_libraries(ecosim_tests PRIVATE ecosim::core Catch2::Catch2WithMain)
 include(Catch)

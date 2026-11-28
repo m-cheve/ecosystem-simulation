@@ -1,6 +1,12 @@
 #pragma once
 
+#include "ecosim/Agent.hpp"
+#include "ecosim/SimulationConfig.hpp"
+#include "ecosim/Vec2.hpp"
+
 #include <cstdint>
+#include <random>
+#include <vector>
 
 namespace ecosim {
 
@@ -10,18 +16,25 @@ namespace ecosim {
  * The world is a toroidal rectangle: an entity leaving through one edge
  * comes back through the opposite edge. It advances in fixed time steps
  * and knows nothing about rendering.
+ *
+ * All randomness comes from one random engine owned by the world and seeded
+ * at construction: the same size, configuration and seed always produce
+ * exactly the same simulation.
  */
 class World {
 public:
     /**
-     * @brief Creates an empty world of the given size.
+     * @brief Creates an empty world (no agent, no food) of the given size.
      *
      * @param width  Width of the world, in world units. Must be finite and > 0.
      * @param height Height of the world, in world units. Must be finite and > 0.
+     * @param config Parameters of the simulation. Must pass validate().
+     * @param seed   Seed of the random engine. Same seed, same simulation.
      * @throws std::invalid_argument if width or height is not finite
-     *         (NaN or infinity) or not strictly positive.
+     *         (NaN or infinity) or not strictly positive, or if @p config
+     *         is invalid.
      */
-    World(float width, float height);
+    World(float width, float height, const SimulationConfig& config = {}, std::uint64_t seed = 0);
 
     /// @brief Returns the width of the world, in world units.
     [[nodiscard]] float width() const noexcept;
@@ -35,14 +48,53 @@ public:
     /// @brief Returns the total simulated time since creation, in seconds.
     [[nodiscard]] double elapsedTime() const noexcept;
 
+    /// @brief Returns the configuration given at construction.
+    [[nodiscard]] const SimulationConfig& config() const noexcept;
+
+    /// @brief Returns the living agents, in creation order.
+    [[nodiscard]] const std::vector<Agent>& agents() const noexcept;
+
+    /// @brief Returns the food currently lying in the world, in creation order.
+    [[nodiscard]] const std::vector<Food>& food() const noexcept;
+
+    /**
+     * @brief Fills the world with its initial population.
+     *
+     * Adds config().initialAgentCount agents and config().initialFoodCount
+     * pieces of food, at uniformly random positions inside the world.
+     * Each agent gets config().initialEnergy and a velocity of length
+     * config().agentSpeed in a uniformly random direction. Each piece of food
+     * gets config().foodEnergy.
+     */
+    void populate();
+
+    /**
+     * @brief Adds one agent. Its position is wrapped into the world first.
+     */
+    void spawnAgent(const Agent& agent);
+
+    /**
+     * @brief Adds one piece of food. Its position is wrapped into the world first.
+     */
+    void spawnFood(const Food& food);
+
     /**
      * @brief Advances the simulation by one fixed time step.
      *
-     * Increments the tick counter and adds @p dt to the elapsed time.
+     * In this order:
+     *  1. moveAgents(dt)
+     *  2. feedAgents()
+     *  3. removeDeadAgents()
+     *  4. spawnRandomFood(dt)
+     *  5. increments the tick counter and adds @p dt to the elapsed time.
+     *
+     * Because agents eat before dead agents are removed, an agent whose
+     * energy dropped to 0 or below while moving onto food survives if that
+     * food brings it back above 0.
      *
      * @param dt Duration of the step, in seconds. Must be finite and > 0.
      * @throws std::invalid_argument if dt is not finite (NaN or infinity)
-     *         or not strictly positive.
+     *         or not strictly positive. The world is left unchanged.
      */
     void step(double dt);
 
@@ -66,11 +118,61 @@ public:
      */
     [[nodiscard]] float wrapY(float y) const noexcept;
 
+    /// @brief Wraps both coordinates of @p position into the world.
+    [[nodiscard]] Vec2 wrap(Vec2 position) const noexcept;
+
+    /**
+     * @brief Returns the squared shortest distance between two points of the world.
+     *
+     * On a torus, the shortest path may cross an edge: in a world of width 100,
+     * x = 1 and x = 99 are only 2 units apart. On each axis, the distance is
+     * the smaller of |a - b| and size - |a - b|.
+     *
+     * @param a A point inside the world.
+     * @param b A point inside the world.
+     */
+    [[nodiscard]] float distanceSquared(Vec2 a, Vec2 b) const noexcept;
+
 private:
-    float width_ = 0.0f;           ///< Width of the world, in world units.
-    float height_ = 0.0f;          ///< Height of the world, in world units.
-    std::uint64_t tickCount_ = 0;  ///< Number of steps performed.
-    double elapsedTime_ = 0.0;     ///< Total simulated time, in seconds.
+    /**
+     * @brief Moves every agent by velocity * dt, wraps it into the world, and
+     *        removes from its energy:
+     *        moveCostPerUnit * (distance travelled) + metabolismPerSecond * dt.
+     */
+    void moveAgents(double dt);
+
+    /**
+     * @brief Lets agents eat the food within eatRadius.
+     *
+     * Agents are processed in order; each agent eats every piece of food
+     * strictly closer than eatRadius (using distanceSquared()), gaining its
+     * energy. A piece of food is eaten at most once: an agent earlier in the
+     * vector has priority.
+     */
+    void feedAgents();
+
+    /// @brief Removes every agent whose energy is <= 0.
+    void removeDeadAgents();
+
+    /**
+     * @brief Adds food at random positions at a steady rate.
+     *
+     * Adds foodSpawnPerSecond * dt to an accumulator, then spawns one piece of
+     * food for every whole unit in it (keeping the fractional part for the
+     * next step). No food is spawned while food().size() >= maxFood; the
+     * accumulated amount is then discarded rather than spawned later.
+     */
+    void spawnRandomFood(double dt);
+
+    float width_ = 0.0f;                ///< Width of the world, in world units.
+    float height_ = 0.0f;               ///< Height of the world, in world units.
+    SimulationConfig config_;           ///< Parameters of the simulation.
+    std::mt19937_64 rng_;               ///< The only source of randomness of the world.
+    std::vector<Agent> agents_;         ///< Living agents.
+    std::vector<Food> food_;            ///< Food lying in the world.
+    double foodSpawnAccumulator_ = 0.0; ///< Fractional food waiting to be spawned.
+    std::uint64_t tickCount_ = 0;       ///< Number of steps performed.
+    double elapsedTime_ = 0.0;          ///< Total simulated time, in seconds.
 };
 
 } // namespace ecosim
