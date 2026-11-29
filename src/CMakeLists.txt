@@ -1,5 +1,6 @@
 add_library(ecosim_core
   Vec2.cpp
+  Genome.cpp
   SimulationConfig.cpp
   World.cpp
   FixedTimestep.cpp
