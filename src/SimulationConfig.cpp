@@ -36,6 +36,26 @@ void validate(const SimulationConfig& config) {
     requireNonNegative(config.foodSpawnPerSecond, "foodSpawnPerSecond");
     requireNonNegative(config.perceptionRadius, "perceptionRadius");
     requireNonNegative(config.wanderTurnRate, "wanderTurnRate");
+    requireNonNegative(config.perceptionCostPerUnit, "perceptionCostPerUnit");
+    requirePositive(config.reproductionThreshold, "reproductionThreshold");
+
+    if (!(config.offspringEnergyFraction > 0.0f && config.offspringEnergyFraction < 1.0f)) {
+        throw std::invalid_argument("offspringEnergyFraction must be strictly between 0 and 1");
+    }
+
+    requireNonNegative(config.mutationStdDev, "mutationStdDev");
+
+    requireNonNegative(config.genomeBounds.min.maxSpeed, "genomeBounds.min.maxSpeed");
+    requireNonNegative(config.genomeBounds.min.perceptionRadius, "genomeBounds.min.perceptionRadius");
+    requireNonNegative(config.genomeBounds.max.maxSpeed, "genomeBounds.max.maxSpeed");
+    requireNonNegative(config.genomeBounds.max.perceptionRadius, "genomeBounds.max.perceptionRadius");
+
+    if (config.genomeBounds.min.maxSpeed > config.genomeBounds.max.maxSpeed) {
+        throw std::invalid_argument("genomeBounds.min.maxSpeed must be <= genomeBounds.max.maxSpeed");
+    }
+    if (config.genomeBounds.min.perceptionRadius > config.genomeBounds.max.perceptionRadius) {
+        throw std::invalid_argument("genomeBounds.min.perceptionRadius must be <= genomeBounds.max.perceptionRadius");
+    }
 }
 
 } // namespace ecosim
