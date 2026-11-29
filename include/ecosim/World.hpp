@@ -4,7 +4,9 @@
 #include "ecosim/SimulationConfig.hpp"
 #include "ecosim/Vec2.hpp"
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <random>
 #include <vector>
 
@@ -82,11 +84,12 @@ public:
      * @brief Advances the simulation by one fixed time step.
      *
      * In this order:
-     *  1. moveAgents(dt)
-     *  2. feedAgents()
-     *  3. removeDeadAgents()
-     *  4. spawnRandomFood(dt)
-     *  5. increments the tick counter and adds @p dt to the elapsed time.
+     *  1. steerAgents(dt)
+     *  2. moveAgents(dt)
+     *  3. feedAgents()
+     *  4. removeDeadAgents()
+     *  5. spawnRandomFood(dt)
+     *  6. increments the tick counter and adds @p dt to the elapsed time.
      *
      * Because agents eat before dead agents are removed, an agent whose
      * energy dropped to 0 or below while moving onto food survives if that
@@ -133,7 +136,54 @@ public:
      */
     [[nodiscard]] float distanceSquared(Vec2 a, Vec2 b) const noexcept;
 
+    /**
+     * @brief Returns the shortest displacement from @p from to @p to on the torus.
+     *
+     * On each axis, the result is the difference to - from, shifted by one
+     * world size when that gives a shorter path, so each component lies in
+     * [-size / 2, size / 2]. Example in a world of width 100: from x = 99 to
+     * x = 1, the displacement is +2 (through the edge), not -98.
+     * lengthSquared(delta(a, b)) equals distanceSquared(a, b).
+     *
+     * @param from A point inside the world.
+     * @param to   A point inside the world.
+     */
+    [[nodiscard]] Vec2 delta(Vec2 from, Vec2 to) const noexcept;
+
+    /**
+     * @brief Finds the piece of food closest to @p position, within @p radius.
+     *
+     * Only food strictly closer than @p radius counts (using distanceSquared(),
+     * so the search goes through the edges of the world). When several pieces
+     * are at exactly the same distance, the one with the lowest index wins.
+     *
+     * @param position A point inside the world.
+     * @param radius   The search radius. Must be >= 0; 0 never finds anything.
+     * @return The index of that food in food(), or std::nullopt if there is none.
+     * @throws std::invalid_argument if the radius is < 0
+     */
+    [[nodiscard]] std::optional<std::size_t> nearestFood(Vec2 position, float radius) const;
+
 private:
+    /**
+     * @brief Chooses the direction of every agent for this step.
+     *
+     * Steering changes the direction of the velocity, never its length: each
+     * agent keeps its current speed. For each agent, in order:
+     *  - If nearestFood(position, perceptionRadius) finds food, the velocity
+     *    points straight at it, along the shortest path on the torus (delta()).
+     *    If that food is exactly at the agent's position, the velocity is
+     *    left unchanged.
+     *  - Otherwise the agent wanders: its velocity is rotated by an angle drawn
+     *    uniformly in [-wanderTurnRate * dt, +wanderTurnRate * dt] from rng_.
+     *    When wanderTurnRate is 0, the velocity is left unchanged and no random
+     *    number is drawn.
+     * An agent with a zero velocity stays still.
+     * @throws std::invalid_argument if dt is not finite (NaN or infinity)
+     *         or not strictly positive. The world is left unchanged.
+     */
+    void steerAgents(double dt);
+
     /**
      * @brief Moves every agent by velocity * dt, wraps it into the world, and
      *        removes from its energy:

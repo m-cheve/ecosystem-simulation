@@ -22,6 +22,8 @@ SimulationConfig quietConfig() {
     config.moveCostPerUnit = 0.0f;
     config.metabolismPerSecond = 0.0f;
     config.foodSpawnPerSecond = 0.0f;
+    config.perceptionRadius = 0.0f; // agents see nothing...
+    config.wanderTurnRate = 0.0f;   // ...and go straight ahead
     return config;
 }
 

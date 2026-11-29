@@ -1,6 +1,7 @@
 #include "ecosim/World.hpp"
 
 #include <cmath>
+#include <optional>
 #include <stdexcept>
 #include <numbers>
 
@@ -14,6 +15,16 @@ float validateSize(float size) {
         throw std::invalid_argument("The width and height must be finite and strictly positive");
     }
     return size;
+}
+
+/// @brief Throws an exception if @p dt is infinite or <= 0
+/// @param dt the elapsed time
+/// @throws std::invalid_argument if dt is not finite (NaN or infinity)
+///         or not strictly positive. The world is left unchanged.
+void validateDt(double dt) {
+    if (!(std::isfinite(dt) && dt > 0.0)) {
+        throw std::invalid_argument("The elapsed time must be finite and > 0");
+    }
 }
 
 /// Validate @p config
@@ -112,10 +123,9 @@ void World::spawnFood([[maybe_unused]] const Food& food) {
 }
 
 void World::step(double dt) {
-    if (!(std::isfinite(dt) && dt > 0.0)) {
-        throw std::invalid_argument("The elapsed time must be finite and > 0");
-    }
+    validateDt(dt);
 
+    steerAgents(dt);
     moveAgents(dt);
     feedAgents();
     removeDeadAgents();
@@ -137,14 +147,67 @@ Vec2 World::wrap(Vec2 position) const noexcept {
     return {wrapX(position.x), wrapY(position.y)};
 }
 
-float World::distanceSquared([[maybe_unused]] Vec2 a, [[maybe_unused]] Vec2 b) const noexcept {
-    float distanceX = std::min(std::abs(a.x - b.x), width_ - std::abs(a.x - b.x));
-    float distanceY = std::min(std::abs(a.y - b.y), height_ - std::abs(a.y - b.y));
-
-    return lengthSquared({distanceX, distanceY});
+float World::distanceSquared(Vec2 a, Vec2 b) const noexcept {
+    return lengthSquared(delta(a, b));
 }
 
-void World::moveAgents([[maybe_unused]] double dt) {
+Vec2 World::delta(Vec2 from, Vec2 to) const noexcept {
+    float dx = to.x - from.x;
+    if (dx >  width_ * 0.5f) dx -= width_;
+    else if (dx < -width_ * 0.5f) dx += width_;
+
+    float dy = to.y - from.y;
+    if (dy >  height_ * 0.5f) dy -= height_;
+    else if (dy < -height_ * 0.5f) dy += height_;
+
+    return {dx, dy};
+}
+
+std::optional<std::size_t> World::nearestFood(Vec2 position,
+                                              float radius) const {
+    if (!(std::isfinite(radius) && radius >= 0.0f))
+        throw std::invalid_argument("The radius must be finite and >= 0");
+
+    std::optional<std::size_t> result = std::nullopt;
+    float distance = radius; // Any food within the radius will be lower than current distance
+    distance *= distance;
+
+    for (auto&& food = food_.begin(); food != food_.end(); ++food) {
+        float foodDistance = distanceSquared(position, food->position);
+        if (foodDistance < distance) {
+            distance = foodDistance;
+            result = static_cast<size_t>(food - food_.begin());
+        }
+    }
+
+    return result;
+}
+
+void World::steerAgents(double dt) {
+    validateDt(dt);
+
+    for (auto &&agent : agents_) {
+        if (const auto index = nearestFood(agent.position, config_.perceptionRadius)) {
+            Food nearest = food_.at(*index);
+
+            if (agent.position == nearest.position) continue;
+
+            Vec2 path = delta(agent.position, nearest.position);
+            agent.velocity = length(agent.velocity) * normalized(path);
+        } else {
+            std::mt19937 gen(rng_());
+            float wanderTurnRate = config_.wanderTurnRate;
+            float fdt = static_cast<float>(dt);
+            std::uniform_real_distribution<float> gen_angle(
+                                        -wanderTurnRate * fdt,
+                                         wanderTurnRate * fdt);
+            float angle = gen_angle(gen);
+            agent.velocity = rotated(agent.velocity, angle);
+        }
+    }
+}
+
+void World::moveAgents(double dt) {
     for (auto &&agent : agents_) {
         float fdt = static_cast<float>(dt);
 
