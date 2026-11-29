@@ -11,6 +11,7 @@ add_executable(ecosim_tests
   test_simulation_config.cpp
   test_world_agents.cpp
   test_world_edge_cases.cpp
+  test_behaviour.cpp
 )
 target_link_libraries(ecosim_tests PRIVATE ecosim::core Catch2::Catch2WithMain)
 include(Catch)
