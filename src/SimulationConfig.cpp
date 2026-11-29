@@ -41,6 +41,11 @@ void validate(const SimulationConfig& config) {
     if (!(floatvalidation::isValidFloat(config.foodSpawnPerSecond, canBeZero)))
         throw std::invalid_argument("foodSpawnPerSecond must be finite and >= 0");
 
+    if (!(floatvalidation::isValidFloat(config.perceptionRadius, canBeZero)))
+        throw std::invalid_argument("perceptionRadius must be finite and >= 0");
+
+    if (!(floatvalidation::isValidFloat(config.wanderTurnRate, canBeZero)))
+        throw std::invalid_argument("wanderTurnRate must be finite and >= 0");
 }
 
 } // namespace ecosim
