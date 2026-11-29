@@ -4,6 +4,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
+#include <limits>
 
 using Catch::Matchers::WithinAbs;
 using ecosim::Agent;
@@ -280,4 +281,20 @@ TEST_CASE("distanceSquared() at the edges of the world", "[world][distance][edge
     SECTION("the farthest point is half the world away on both axes") {
         REQUIRE_THAT(world.distanceSquared({0.0f, 0.0f}, {50.0f, 25.0f}), WithinAbs(2500.0 + 625.0, 1e-2));
     }
+}
+
+TEST_CASE("A huge spawn rate fills up to maxFood without overflowing", "[world][food][edge]") {
+    // foodSpawnPerSecond = FLT_MAX is a valid configuration: the accumulator
+    // becomes ~3.4e38, far above any std::size_t. Converting it to an integer
+    // would be undefined behaviour (it used to leave the world with no food).
+    SimulationConfig config = quietConfig();
+    config.foodSpawnPerSecond = std::numeric_limits<float>::max();
+    config.maxFood = 3;
+    World world(100.0f, 50.0f, config);
+
+    world.step(1.0);
+    REQUIRE(world.food().size() == 3);
+
+    world.step(1.0);
+    REQUIRE(world.food().size() == 3);
 }

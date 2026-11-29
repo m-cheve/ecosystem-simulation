@@ -84,31 +84,28 @@ const std::vector<Food>& World::food() const noexcept {
 }
 
 void World::populate() {
-    std::mt19937 gen(rng_());
+    // All randomness comes from rng_, the world's only random engine.
     std::uniform_real_distribution<float> gen_x(0.0f, width_);
     std::uniform_real_distribution<float> gen_y(0.0f, height_);
     const float pi = std::numbers::pi_v<float>;
-    std::uniform_real_distribution<float> gen_angle(0, 2 * pi);
+    std::uniform_real_distribution<float> gen_angle(0.0f, 2.0f * pi);
 
-    for (size_t a = 0; a < config_.initialAgentCount; a++) {
-        float agent_x = gen_x(gen);
-        float agent_y = gen_y(gen);
-        float agent_angle = gen_angle(gen);
+    for (std::size_t a = 0; a < config_.initialAgentCount; a++) {
+        const float agent_x = gen_x(rng_);
+        const float agent_y = gen_y(rng_);
+        const float agent_angle = gen_angle(rng_);
 
-        Vec2 position = {agent_x, agent_y};
-        Vec2 velocity = {std::cos(agent_angle), std::sin(agent_angle)};
+        const Vec2 direction = {std::cos(agent_angle), std::sin(agent_angle)};
 
-        Agent agent = {World::wrap(position), velocity * config_.agentSpeed, config_.initialEnergy};
-        spawnAgent(agent);
+        // spawnAgent() wraps the position: no need to do it here.
+        spawnAgent(Agent{{agent_x, agent_y}, direction * config_.agentSpeed, config_.initialEnergy});
     }
 
-    for (size_t f = 0; f < config_.initialFoodCount; f++) {
-        float food_x = gen_x(gen);
-        float food_y = gen_y(gen);
+    for (std::size_t f = 0; f < config_.initialFoodCount; f++) {
+        const float food_x = gen_x(rng_);
+        const float food_y = gen_y(rng_);
 
-        Vec2 position = {food_x, food_y};
-        Food food = {World::wrap(position), config_.foodEnergy};
-        spawnFood(food);
+        spawnFood(Food{{food_x, food_y}, config_.foodEnergy});
     }
 }
 
@@ -117,7 +114,7 @@ void World::spawnAgent(const Agent& agent) {
     agents_.push_back(wrappedAgent);
 }
 
-void World::spawnFood([[maybe_unused]] const Food& food) {
+void World::spawnFood(const Food& food) {
     Food wrappedFood = {World::wrap(food.position), food.energy};
     food_.push_back(wrappedFood);
 }
@@ -169,14 +166,14 @@ std::optional<std::size_t> World::nearestFood(Vec2 position,
         throw std::invalid_argument("The radius must be finite and >= 0");
 
     std::optional<std::size_t> result = std::nullopt;
-    float distance = radius; // Any food within the radius will be lower than current distance
-    distance *= distance;
+    // Any food within the radius is strictly closer than this.
+    float bestDistance = radius * radius;
 
-    for (auto&& food = food_.begin(); food != food_.end(); ++food) {
-        float foodDistance = distanceSquared(position, food->position);
-        if (foodDistance < distance) {
-            distance = foodDistance;
-            result = static_cast<size_t>(food - food_.begin());
+    for (std::size_t i = 0; i < food_.size(); ++i) {
+        const float foodDistance = distanceSquared(position, food_[i].position);
+        if (foodDistance < bestDistance) {
+            bestDistance = foodDistance;
+            result = i;
         }
     }
 
@@ -184,36 +181,33 @@ std::optional<std::size_t> World::nearestFood(Vec2 position,
 }
 
 void World::steerAgents(double dt) {
-    validateDt(dt);
+    // dt was already validated by step().
+    const float fdt = static_cast<float>(dt);
+    const float maxTurn = config_.wanderTurnRate * fdt;
+    std::uniform_real_distribution<float> gen_angle(-maxTurn, maxTurn);
 
-    for (auto &&agent : agents_) {
+    for (Agent& agent : agents_) {
         if (const auto index = nearestFood(agent.position, config_.perceptionRadius)) {
-            Food nearest = food_.at(*index);
+            const Food& nearest = food_[*index];
 
             if (agent.position == nearest.position) continue;
 
-            Vec2 path = delta(agent.position, nearest.position);
+            const Vec2 path = delta(agent.position, nearest.position);
             agent.velocity = length(agent.velocity) * normalized(path);
-        } else {
-            std::mt19937 gen(rng_());
-            float wanderTurnRate = config_.wanderTurnRate;
-            float fdt = static_cast<float>(dt);
-            std::uniform_real_distribution<float> gen_angle(
-                                        -wanderTurnRate * fdt,
-                                         wanderTurnRate * fdt);
-            float angle = gen_angle(gen);
-            agent.velocity = rotated(agent.velocity, angle);
+        } else if (maxTurn > 0.0f) {
+            // As documented: no random number is drawn when the agent cannot turn.
+            agent.velocity = rotated(agent.velocity, gen_angle(rng_));
         }
     }
 }
 
 void World::moveAgents(double dt) {
-    for (auto &&agent : agents_) {
-        float fdt = static_cast<float>(dt);
+    const float fdt = static_cast<float>(dt);
 
-        Vec2 newPosition = World::wrap(agent.position + agent.velocity * fdt);
-        float distanceTravelled = length(agent.velocity) * fdt;
-        float energyCost = config_.moveCostPerUnit * distanceTravelled + config_.metabolismPerSecond * fdt;
+    for (Agent& agent : agents_) {
+        const Vec2 newPosition = wrap(agent.position + agent.velocity * fdt);
+        const float distanceTravelled = length(agent.velocity) * fdt;
+        const float energyCost = config_.moveCostPerUnit * distanceTravelled + config_.metabolismPerSecond * fdt;
 
         agent.position = newPosition;
         agent.energy -= energyCost;
@@ -221,14 +215,13 @@ void World::moveAgents(double dt) {
 }
 
 void World::feedAgents() {
-    for (auto &&agent : agents_) {
-        for (auto food = food_.begin(); food != food_.end(); ) {
-            float distance = World::distanceSquared(agent.position, food->position);
-            float eatRadiusSquare = config_.eatRadius * config_.eatRadius;
+    const float eatRadiusSquare = config_.eatRadius * config_.eatRadius;
 
-            if (distance < eatRadiusSquare) {
+    for (Agent& agent : agents_) {
+        for (auto food = food_.begin(); food != food_.end(); ) {
+            if (distanceSquared(agent.position, food->position) < eatRadiusSquare) {
                 agent.energy += food->energy;
-                food = food_.erase(food);
+                food = food_.erase(food); // erase() keeps the order: needed for determinism
             } else {
                 ++food;
             }
@@ -237,29 +230,35 @@ void World::feedAgents() {
 }
 
 void World::removeDeadAgents() {
-    std::erase_if(agents_, [](Agent agent) {return agent.energy <= 0.0f;});
+    std::erase_if(agents_, [](const Agent& agent) { return agent.energy <= 0.0f; });
 }
 
-void World::spawnRandomFood([[maybe_unused]] double dt) {
+void World::spawnRandomFood(double dt) {
     foodSpawnAccumulator_ += static_cast<double>(config_.foodSpawnPerSecond) * dt;
-    size_t foodToSpawn = static_cast<size_t>(foodSpawnAccumulator_);
 
-    std::mt19937 gen(rng_());
+    // Compare while still a double: the accumulator can be far larger than
+    // any std::size_t (foodSpawnPerSecond may be as large as FLT_MAX), and
+    // converting such a value to an integer is undefined behaviour.
+    const double due = std::floor(foodSpawnAccumulator_);
+    const std::size_t room = food_.size() < config_.maxFood ? config_.maxFood - food_.size() : 0;
+
+    std::size_t toSpawn = 0;
+    if (due > static_cast<double>(room)) {
+        // Not everything fits: fill up to maxFood and discard the rest.
+        toSpawn = room;
+        foodSpawnAccumulator_ = 0.0;
+    } else {
+        toSpawn = static_cast<std::size_t>(due); // safe: due <= room
+        foodSpawnAccumulator_ -= due;
+    }
+
     std::uniform_real_distribution<float> gen_x(0.0f, width_);
     std::uniform_real_distribution<float> gen_y(0.0f, height_);
 
-    for (size_t i = 0; i < foodToSpawn; ++i) {
-        if (food_.size() >= config_.maxFood) {
-            foodSpawnAccumulator_ = 0.0;
-            return;
-        }
-
-        float foodX = gen_x(gen);
-        float foodY = gen_y(gen);
-        Food food = {wrap({foodX, foodY}), config_.foodEnergy};
-        World::spawnFood(food);
-
-        foodSpawnAccumulator_ -= 1.0;
+    for (std::size_t i = 0; i < toSpawn; ++i) {
+        const float foodX = gen_x(rng_);
+        const float foodY = gen_y(rng_);
+        spawnFood(Food{{foodX, foodY}, config_.foodEnergy});
     }
 }
 

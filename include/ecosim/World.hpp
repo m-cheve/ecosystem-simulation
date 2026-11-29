@@ -158,9 +158,11 @@ public:
      * are at exactly the same distance, the one with the lowest index wins.
      *
      * @param position A point inside the world.
-     * @param radius   The search radius. Must be >= 0; 0 never finds anything.
+     * @param radius   The search radius. Must be finite and >= 0; 0 never
+     *                 finds anything.
      * @return The index of that food in food(), or std::nullopt if there is none.
-     * @throws std::invalid_argument if the radius is < 0
+     * @throws std::invalid_argument if the radius is not finite (NaN or
+     *         infinity) or is < 0.
      */
     [[nodiscard]] std::optional<std::size_t> nearestFood(Vec2 position, float radius) const;
 
@@ -179,8 +181,9 @@ private:
      *    When wanderTurnRate is 0, the velocity is left unchanged and no random
      *    number is drawn.
      * An agent with a zero velocity stays still.
-     * @throws std::invalid_argument if dt is not finite (NaN or infinity)
-     *         or not strictly positive. The world is left unchanged.
+     *
+     * @param dt Duration of the step, in seconds. It is not checked here:
+     *           step() has already validated it (finite and > 0).
      */
     void steerAgents(double dt);
 
@@ -208,9 +211,14 @@ private:
      * @brief Adds food at random positions at a steady rate.
      *
      * Adds foodSpawnPerSecond * dt to an accumulator, then spawns one piece of
-     * food for every whole unit in it (keeping the fractional part for the
-     * next step). No food is spawned while food().size() >= maxFood; the
-     * accumulated amount is then discarded rather than spawned later.
+     * food for every whole unit in it, keeping the fractional part for the
+     * next step. Each piece gets config().foodEnergy and a uniformly random
+     * position inside the world, drawn from rng_.
+     *
+     * food().size() never goes above maxFood. When more whole units are due
+     * than there is room left, the world is filled up to maxFood and the whole
+     * accumulator, fractional part included, is discarded rather than spawned
+     * later.
      */
     void spawnRandomFood(double dt);
 
