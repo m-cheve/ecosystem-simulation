@@ -45,4 +45,11 @@ Vec2 normalized(Vec2 v) noexcept {
     return {v.x / vectorLength, v.y / vectorLength};
 }
 
+Vec2 rotated(Vec2 v, float angle) noexcept {
+    const float c = std::cos(angle);
+    const float s = std::sin(angle);
+    return {v.x * c - v.y * s,
+            v.x * s + v.y * c};
+}
+
 } // namespace ecosim

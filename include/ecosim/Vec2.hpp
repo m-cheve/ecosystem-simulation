@@ -50,4 +50,15 @@ Vec2& operator+=(Vec2& a, Vec2 b) noexcept;
  */
 [[nodiscard]] Vec2 normalized(Vec2 v) noexcept;
 
+/**
+ * @brief Returns @p v rotated counter-clockwise by @p angle radians.
+ *
+ * The length is preserved. Examples: rotating (1, 0) by pi/2 gives (0, 1);
+ * a negative angle rotates clockwise.
+ *
+ * @param v     The vector to rotate.
+ * @param angle The rotation angle, in radians.
+ */
+[[nodiscard]] Vec2 rotated(Vec2 v, float angle) noexcept;
+
 } // namespace ecosim
