@@ -4,6 +4,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
+#include <limits>
 #include <cstddef>
 #include <stdexcept>
 
@@ -27,6 +28,7 @@ SimulationConfig quietConfig() {
     config.foodSpawnPerSecond = 0.0f;
     config.perceptionRadius = 0.0f; // agents see nothing...
     config.wanderTurnRate = 0.0f;   // ...and go straight ahead
+    config.reproductionThreshold = std::numeric_limits<float>::max(); // never reproduce
     return config;
 }
 

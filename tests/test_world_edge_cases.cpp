@@ -25,6 +25,7 @@ SimulationConfig quietConfig() {
     config.foodSpawnPerSecond = 0.0f;
     config.perceptionRadius = 0.0f; // agents see nothing...
     config.wanderTurnRate = 0.0f;   // ...and go straight ahead
+    config.reproductionThreshold = std::numeric_limits<float>::max(); // never reproduce
     return config;
 }
 

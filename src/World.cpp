@@ -98,7 +98,8 @@ void World::populate() {
         const Vec2 direction = {std::cos(agent_angle), std::sin(agent_angle)};
 
         // spawnAgent() wraps the position: no need to do it here.
-        spawnAgent(Agent{{agent_x, agent_y}, direction * config_.agentSpeed, config_.initialEnergy});
+        const Genome genome = {config_.agentSpeed, config_.perceptionRadius};
+        spawnAgent(Agent{{agent_x, agent_y}, direction * genome.maxSpeed, config_.initialEnergy, genome});
     }
 
     for (std::size_t f = 0; f < config_.initialFoodCount; f++) {
@@ -110,7 +111,8 @@ void World::populate() {
 }
 
 void World::spawnAgent(const Agent& agent) {
-    Agent wrappedAgent = {World::wrap(agent.position), agent.velocity, agent.energy};
+    Agent wrappedAgent = agent;
+    wrappedAgent.position = wrap(agent.position);
     agents_.push_back(wrappedAgent);
 }
 
@@ -126,6 +128,7 @@ void World::step(double dt) {
     moveAgents(dt);
     feedAgents();
     removeDeadAgents();
+    reproduceAgents();
     spawnRandomFood(dt);
 
     tickCount_++;
@@ -187,7 +190,7 @@ void World::steerAgents(double dt) {
     std::uniform_real_distribution<float> gen_angle(-maxTurn, maxTurn);
 
     for (Agent& agent : agents_) {
-        if (const auto index = nearestFood(agent.position, config_.perceptionRadius)) {
+        if (const auto index = nearestFood(agent.position, agent.genome.perceptionRadius)) {
             const Food& nearest = food_[*index];
 
             if (agent.position == nearest.position) continue;
@@ -201,13 +204,43 @@ void World::steerAgents(double dt) {
     }
 }
 
+void World::reproduceAgents() {
+    const float pi = std::numbers::pi_v<float>;
+    std::uniform_real_distribution<float> gen_angle(0.0f, 2.0f * pi);
+
+    // Only the agents alive at the start of this phase may reproduce: children
+    // are pushed to agents_ during the loop and must wait for the next step.
+    const std::size_t parentCount = agents_.size();
+
+    for (std::size_t i = 0; i < parentCount; ++i) {
+        // Copy what we need from the parent: spawnAgent() may reallocate
+        // agents_ and invalidate any reference into it.
+        Agent& parent = agents_[i];
+        if (!(parent.energy >= config_.reproductionThreshold)) continue;
+
+        const float childEnergy = parent.energy * config_.offspringEnergyFraction;
+        parent.energy -= childEnergy;
+
+        // As documented: the mutation draws come first, then the direction.
+        const Genome childGenome = mutated(parent.genome, config_.mutationStdDev,
+                                           config_.genomeBounds, rng_);
+        const float angle = gen_angle(rng_);
+        const Vec2 direction = {std::cos(angle), std::sin(angle)};
+
+        spawnAgent(Agent{parent.position, direction * childGenome.maxSpeed, childEnergy, childGenome});
+    }
+}
+
 void World::moveAgents(double dt) {
     const float fdt = static_cast<float>(dt);
 
     for (Agent& agent : agents_) {
         const Vec2 newPosition = wrap(agent.position + agent.velocity * fdt);
-        const float distanceTravelled = length(agent.velocity) * fdt;
-        const float energyCost = config_.moveCostPerUnit * distanceTravelled + config_.metabolismPerSecond * fdt;
+        const float energyCost = (config_.moveCostPerUnit * length(agent.velocity) +
+                config_.metabolismPerSecond +
+                config_.perceptionCostPerUnit *
+                agent.genome.perceptionRadius
+            ) * fdt;
 
         agent.position = newPosition;
         agent.energy -= energyCost;

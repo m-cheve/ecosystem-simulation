@@ -64,9 +64,10 @@ public:
      *
      * Adds config().initialAgentCount agents and config().initialFoodCount
      * pieces of food, at uniformly random positions inside the world.
-     * Each agent gets config().initialEnergy and a velocity of length
-     * config().agentSpeed in a uniformly random direction. Each piece of food
-     * gets config().foodEnergy.
+     * Each agent gets config().initialEnergy, a genome of
+     * {config().agentSpeed, config().perceptionRadius} (not clamped), and a
+     * velocity of length genome.maxSpeed in a uniformly random direction.
+     * Each piece of food gets config().foodEnergy.
      */
     void populate();
 
@@ -88,8 +89,9 @@ public:
      *  2. moveAgents(dt)
      *  3. feedAgents()
      *  4. removeDeadAgents()
-     *  5. spawnRandomFood(dt)
-     *  6. increments the tick counter and adds @p dt to the elapsed time.
+     *  5. reproduceAgents()
+     *  6. spawnRandomFood(dt)
+     *  7. increments the tick counter and adds @p dt to the elapsed time.
      *
      * Because agents eat before dead agents are removed, an agent whose
      * energy dropped to 0 or below while moving onto food survives if that
@@ -172,7 +174,7 @@ private:
      *
      * Steering changes the direction of the velocity, never its length: each
      * agent keeps its current speed. For each agent, in order:
-     *  - If nearestFood(position, perceptionRadius) finds food, the velocity
+     *  - If nearestFood(position, genome.perceptionRadius) finds food, the velocity
      *    points straight at it, along the shortest path on the torus (delta()).
      *    If that food is exactly at the agent's position, the velocity is
      *    left unchanged.
@@ -190,7 +192,8 @@ private:
     /**
      * @brief Moves every agent by velocity * dt, wraps it into the world, and
      *        removes from its energy:
-     *        moveCostPerUnit * (distance travelled) + metabolismPerSecond * dt.
+     *        moveCostPerUnit * (distance travelled)
+     *        + (metabolismPerSecond + perceptionCostPerUnit * genome.perceptionRadius) * dt.
      */
     void moveAgents(double dt);
 
@@ -206,6 +209,23 @@ private:
 
     /// @brief Removes every agent whose energy is <= 0.
     void removeDeadAgents();
+
+    /**
+     * @brief Lets every agent with enough energy give birth to one child.
+     *
+     * Only the agents alive at the start of this phase are considered: a
+     * child born during this step does not reproduce in the same step.
+     * For each agent, in order, whose energy is >= reproductionThreshold:
+     *  - the child receives energy * offspringEnergyFraction, which the
+     *    parent loses;
+     *  - the child's genome is mutated(parent genome, mutationStdDev,
+     *    genomeBounds, rng_);
+     *  - the child starts at the parent's position, with a velocity of length
+     *    child genome.maxSpeed in a uniformly random direction drawn from rng_
+     *    (after the mutation draws).
+     * Children are added at the end of agents(), in the order of their parents.
+     */
+    void reproduceAgents();
 
     /**
      * @brief Adds food at random positions at a steady rate.

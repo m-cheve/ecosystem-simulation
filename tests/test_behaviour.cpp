@@ -33,15 +33,22 @@ SimulationConfig quietConfig() {
     config.foodSpawnPerSecond = 0.0f;
     config.perceptionRadius = 0.0f;
     config.wanderTurnRate = 0.0f;
+    config.perceptionCostPerUnit = 0.0f;
+    config.reproductionThreshold = std::numeric_limits<float>::max(); // never reproduce
     return config;
 }
 
-/// Agents see food within 10 units but never wander, and eat only very close food.
+/// Agents never wander and eat only very close food. What an agent sees
+/// depends on its own genome: see seer() below.
 SimulationConfig seekingConfig() {
     SimulationConfig config = quietConfig();
-    config.perceptionRadius = 10.0f;
     config.eatRadius = 0.5f;
     return config;
+}
+
+/// An agent whose genome sees food within 10 units.
+Agent seer(Vec2 position, Vec2 velocity, float energy) {
+    return Agent{position, velocity, energy, ecosim::Genome{length(velocity), 10.0f}};
 }
 
 /// Angle of a vector, in radians, in [-pi, pi].
@@ -208,7 +215,7 @@ TEST_CASE("nearestFood() finds the closest food within the radius", "[world][per
 
 TEST_CASE("An agent turns towards the food it sees, before moving", "[world][steer][seek]") {
     World world(100.0f, 50.0f, seekingConfig());
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {1.0f, 0.0f}, 100.0f}); // going right
+    world.spawnAgent(seer({10.0f, 10.0f}, {1.0f, 0.0f}, 100.0f)); // going right
     world.spawnFood(Food{{10.0f, 15.0f}, 1.0f});                   // food above
 
     world.step(0.1);
@@ -223,7 +230,7 @@ TEST_CASE("An agent turns towards the food it sees, before moving", "[world][ste
 
 TEST_CASE("Seeking keeps the speed of the agent", "[world][steer][seek]") {
     World world(100.0f, 50.0f, seekingConfig());
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {3.0f, 4.0f}, 100.0f}); // speed 5
+    world.spawnAgent(seer({10.0f, 10.0f}, {3.0f, 4.0f}, 100.0f)); // speed 5
     world.spawnFood(Food{{18.0f, 10.0f}, 1.0f});
 
     world.step(0.01);
@@ -235,7 +242,7 @@ TEST_CASE("Seeking keeps the speed of the agent", "[world][steer][seek]") {
 
 TEST_CASE("An agent seeks the closest food it sees", "[world][steer][seek]") {
     World world(100.0f, 50.0f, seekingConfig());
-    world.spawnAgent(Agent{{50.0f, 25.0f}, {0.0f, 2.0f}, 100.0f});
+    world.spawnAgent(seer({50.0f, 25.0f}, {0.0f, 2.0f}, 100.0f));
     world.spawnFood(Food{{58.0f, 25.0f}, 1.0f}); // 8 units to the right
     world.spawnFood(Food{{47.0f, 25.0f}, 1.0f}); // 3 units to the left: closer
 
@@ -248,7 +255,7 @@ TEST_CASE("An agent seeks the closest food it sees", "[world][steer][seek]") {
 
 TEST_CASE("An agent seeks food through an edge of the world", "[world][steer][seek]") {
     World world(100.0f, 50.0f, seekingConfig());
-    world.spawnAgent(Agent{{1.0f, 10.0f}, {1.0f, 0.0f}, 100.0f}); // going right
+    world.spawnAgent(seer({1.0f, 10.0f}, {1.0f, 0.0f}, 100.0f)); // going right
     world.spawnFood(Food{{97.0f, 10.0f}, 1.0f});                  // 4 units to the left, through the edge
 
     world.step(0.01);
@@ -258,7 +265,7 @@ TEST_CASE("An agent seeks food through an edge of the world", "[world][steer][se
 
 TEST_CASE("An agent ignores food outside its perception", "[world][steer][seek]") {
     World world(100.0f, 50.0f, seekingConfig());
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {1.0f, 0.0f}, 100.0f});
+    world.spawnAgent(seer({10.0f, 10.0f}, {1.0f, 0.0f}, 100.0f));
     world.spawnFood(Food{{10.0f, 30.0f}, 1.0f}); // 20 units away, perception is 10
 
     world.step(0.1);
@@ -268,7 +275,7 @@ TEST_CASE("An agent ignores food outside its perception", "[world][steer][seek]"
 
 TEST_CASE("Food exactly at the agent's position leaves its velocity unchanged", "[world][steer][seek]") {
     World world(100.0f, 50.0f, seekingConfig());
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {1.0f, 0.0f}, 100.0f});
+    world.spawnAgent(seer({10.0f, 10.0f}, {1.0f, 0.0f}, 100.0f));
     world.spawnFood(Food{{10.0f, 10.0f}, 1.0f});
 
     world.step(0.1);
@@ -278,7 +285,7 @@ TEST_CASE("Food exactly at the agent's position leaves its velocity unchanged", 
 
 TEST_CASE("An agent with no velocity stays still even when it sees food", "[world][steer][seek]") {
     World world(100.0f, 50.0f, seekingConfig());
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, 100.0f});
+    world.spawnAgent(seer({10.0f, 10.0f}, {}, 100.0f));
     world.spawnFood(Food{{15.0f, 10.0f}, 1.0f});
 
     world.step(0.1);
@@ -290,7 +297,7 @@ TEST_CASE("An agent with no velocity stays still even when it sees food", "[worl
 
 TEST_CASE("A seeking agent reaches and eats food it was not heading to", "[world][steer][seek]") {
     World world(100.0f, 50.0f, seekingConfig());
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {0.0f, 5.0f}, 100.0f}); // going up
+    world.spawnAgent(seer({10.0f, 10.0f}, {0.0f, 5.0f}, 100.0f)); // going up
     world.spawnFood(Food{{15.0f, 10.0f}, 30.0f});                  // 5 units to the right
 
     for (int i = 0; i < 40 && !world.food().empty(); ++i) {
@@ -299,6 +306,20 @@ TEST_CASE("A seeking agent reaches and eats food it was not heading to", "[world
 
     REQUIRE(world.food().empty());
     REQUIRE_THAT(world.agents().at(0).energy, WithinAbs(130.0, 1e-4));
+}
+
+TEST_CASE("Each agent sees with its own perception radius", "[world][steer][seek][genome]") {
+    World world(100.0f, 50.0f, seekingConfig()); // config.perceptionRadius is 0 here
+    world.spawnAgent(Agent{{10.0f, 10.0f}, {1.0f, 0.0f}, 100.0f, ecosim::Genome{1.0f, 10.0f}}); // sees 10
+    world.spawnAgent(Agent{{10.0f, 30.0f}, {1.0f, 0.0f}, 100.0f, ecosim::Genome{1.0f, 2.0f}});  // sees 2
+    world.spawnFood(Food{{10.0f, 15.0f}, 1.0f}); // 5 units above the first agent
+    world.spawnFood(Food{{10.0f, 35.0f}, 1.0f}); // 5 units above the second agent
+
+    world.step(0.01);
+
+    // The first agent sees its food and turns up; the second one is too short-sighted.
+    REQUIRE_THAT(world.agents().at(0).velocity.y, WithinAbs(1.0, 1e-5));
+    REQUIRE(world.agents().at(1).velocity == Vec2{1.0f, 0.0f});
 }
 
 // ---------------------------------------------------------------------------
@@ -342,7 +363,7 @@ TEST_CASE("Seeing food takes priority over wandering", "[world][steer][wander]")
     SimulationConfig config = seekingConfig();
     config.wanderTurnRate = 100.0f; // would turn wildly if it wandered
     World world(100.0f, 50.0f, config, 3);
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {1.0f, 0.0f}, 100.0f});
+    world.spawnAgent(seer({10.0f, 10.0f}, {1.0f, 0.0f}, 100.0f));
     world.spawnFood(Food{{10.0f, 15.0f}, 1.0f});
 
     world.step(0.1);

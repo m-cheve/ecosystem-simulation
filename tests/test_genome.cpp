@@ -158,6 +158,14 @@ TEST_CASE("clamped() with min == max gives that value", "[genome][clamp][edge]")
     REQUIRE(sameGenome(clamped(Genome{0.0f, 99.0f}, fixed), Genome{3.0f, 4.0f}));
 }
 
+TEST_CASE("clamped() with min > max gives the min", "[genome][clamp][edge]") {
+    // Documented: validate() forbids such bounds in a config, but clamped()
+    // stays defined (std::clamp would be undefined behaviour here).
+    const GenomeBounds inverted{Genome{10.0f, 20.0f}, Genome{1.0f, 2.0f}};
+    REQUIRE(sameGenome(clamped(Genome{5.0f, 0.0f}, inverted), Genome{10.0f, 20.0f}));
+    REQUIRE(sameGenome(clamped(Genome{99.0f, 99.0f}, inverted), Genome{10.0f, 20.0f}));
+}
+
 TEST_CASE("mutated() rejects an invalid standard deviation", "[genome][mutation][edge]") {
     std::mt19937_64 rng(11);
     const std::mt19937_64 before = rng;
