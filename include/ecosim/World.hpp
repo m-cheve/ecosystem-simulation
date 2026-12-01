@@ -2,6 +2,7 @@
 
 #include "ecosim/Agent.hpp"
 #include "ecosim/SimulationConfig.hpp"
+#include "ecosim/Stats.hpp"
 #include "ecosim/Vec2.hpp"
 
 #include <cstddef>
@@ -80,6 +81,14 @@ public:
      * @brief Adds one piece of food. Its position is wrapped into the world first.
      */
     void spawnFood(const Food& food);
+
+    /**
+     * @brief Returns a snapshot of the population: counts and means.
+     *
+     * The means are computed over the living agents; they are all 0 when
+     * there is no agent.
+     */
+    [[nodiscard]] PopulationStats stats() const;
 
     /**
      * @brief Advances the simulation by one fixed time step.

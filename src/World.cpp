@@ -121,6 +121,30 @@ void World::spawnFood(const Food& food) {
     food_.push_back(wrappedFood);
 }
 
+PopulationStats World::stats() const {
+    PopulationStats result;
+    result.agentCount = agents_.size();
+    result.foodCount = food_.size();
+    if (agents_.empty()) return result; // the means stay 0, not 0 / 0 = NaN
+
+    // Sum in double: a float sum stops growing once it is large compared to
+    // each term (1e8f + 1.0f == 1e8f), which skews the mean of big populations.
+    double totalEnergy = 0.0;
+    double totalSpeed = 0.0;
+    double totalPerception = 0.0;
+    for (const Agent& agent : agents_) {
+        totalEnergy += agent.energy;
+        totalSpeed += agent.genome.maxSpeed;
+        totalPerception += agent.genome.perceptionRadius;
+    }
+
+    const double count = static_cast<double>(agents_.size());
+    result.meanEnergy = static_cast<float>(totalEnergy / count);
+    result.meanSpeed = static_cast<float>(totalSpeed / count);
+    result.meanPerception = static_cast<float>(totalPerception / count);
+    return result;
+}
+
 void World::step(double dt) {
     validateDt(dt);
 
