@@ -1,56 +1,119 @@
-#include "ecosim/FixedTimestep.hpp"
+#include "ecosim/Stats.hpp"
 #include "ecosim/World.hpp"
 
-#include <chrono>
+#include <charconv>
 #include <cstdint>
+#include <cstdlib>
+#include <exception>
+#include <fstream>
 #include <iostream>
-#include <thread>
+#include <string>
+#include <string_view>
+#include <system_error>
 
-int main() {
-    // The simulation always advances 60 times per second of simulated time,
-    // whatever the duration of a frame.
-    constexpr int kStepsPerSecond = 60;
-    constexpr double kStepSeconds = 1.0 / kStepsPerSecond;
+namespace {
 
-    // Stop the program after this many steps (3 s of simulated time).
-    // Counting ticks (an exact integer) avoids the rounding errors of
-    // comparing a sum of 1/60 in double.
-    constexpr std::uint64_t kRunTicks = 3 * kStepsPerSecond;
+// The simulation always advances 60 times per second of simulated time.
+constexpr int kStepsPerSecond = 60;
+constexpr double kStepSeconds = 1.0 / kStepsPerSecond;
 
-    // Fake "rendering" time per frame, to see the timestep at work.
-    // Try 5 ms, 16 ms and 100 ms and watch the tick count.
-    constexpr auto kFakeFrameTime = std::chrono::milliseconds(100);
+constexpr float kWorldSize = 200.0f;
 
-    ecosim::World world(100.0f, 100.0f);
-    ecosim::FixedTimestep timestep(kStepSeconds);
+/// Command-line options, with their default values.
+struct Options {
+    std::string outputPath = "stats.csv";
+    std::uint64_t durationSeconds = 600; // 10 minutes of simulated time
+    std::uint64_t seed = 0;
+};
 
-    // steady_clock is the right clock to measure durations: unlike
-    // system_clock, it never jumps when the system time is changed.
-    using Clock = std::chrono::steady_clock;
-    Clock::time_point previous = Clock::now();
+/// Parses @p text as a whole unsigned integer. Returns false on any garbage
+/// ("12abc", "-3", "", out of range).
+bool parseUnsigned(std::string_view text, std::uint64_t& value) {
+    const char* const end = text.data() + text.size();
+    const auto [ptr, error] = std::from_chars(text.data(), end, value);
+    return error == std::errc{} && ptr == end;
+}
 
-    // Main loop: measure the frame, run the due steps, then "render".
-    while (world.tickCount() < kRunTicks) {
-        const auto current = Clock::now();
-        const std::chrono::duration<double> frameTime = current - previous;
-        previous = current;
+void printUsage(const char* program) {
+    std::cerr << "Usage: " << program << " [output.csv] [duration_seconds] [seed]\n"
+              << "Defaults: stats.csv, 600 s of simulated time, seed 0.\n";
+}
 
-        const int steps = timestep.advance(frameTime.count());
+} // namespace
 
-        for (int i = 0; i < steps; ++i) {
-            world.step(timestep.stepSeconds());
+int main(int argc, char* argv[]) {
+    Options options;
+    if (argc > 4) {
+        printUsage(argv[0]);
+        return EXIT_FAILURE;
+    }
+    if (argc > 1) options.outputPath = argv[1];
+    // The duration is converted to ticks (x 60): reject what would overflow.
+    if (argc > 2 && !(parseUnsigned(argv[2], options.durationSeconds) &&
+                      options.durationSeconds <= UINT64_MAX / kStepsPerSecond)) {
+        std::cerr << "Invalid duration: " << argv[2] << '\n';
+        printUsage(argv[0]);
+        return EXIT_FAILURE;
+    }
+    if (argc > 3 && !parseUnsigned(argv[3], options.seed)) {
+        std::cerr << "Invalid seed: " << argv[3] << '\n';
+        printUsage(argv[0]);
+        return EXIT_FAILURE;
+    }
 
-            // Once per second of simulated time, exactly on the right tick.
+    std::ofstream csv(options.outputPath);
+    if (!csv) {
+        std::cerr << "Cannot open " << options.outputPath << " for writing\n";
+        return EXIT_FAILURE;
+    }
+
+    try {
+        ecosim::World world(kWorldSize, kWorldSize, ecosim::SimulationConfig{}, options.seed);
+        world.populate();
+
+        // Headless run: no rendering, so there is no frame time to keep up
+        // with and no need for FixedTimestep here. The simulation runs as
+        // fast as the CPU allows, always with the same fixed dt.
+        // FixedTimestep comes back with the real-time display (ImGui).
+        ecosim::writeCsvHeader(csv);
+        ecosim::writeCsvRow(csv, world.elapsedTime(), world.stats()); // the state at t = 0
+
+        const std::uint64_t totalTicks = options.durationSeconds * kStepsPerSecond;
+        while (world.tickCount() < totalTicks) {
+            world.step(kStepSeconds);
+
+            // Once per second of simulated time. Counting ticks (an exact
+            // integer) avoids the rounding errors of a sum of 1/60 in double.
             if (world.tickCount() % kStepsPerSecond == 0) {
-                std::cout << "Tick count: " << world.tickCount()
-                          << "; Elapsed time: " << world.elapsedTime() << '\n';
+                const ecosim::PopulationStats stats = world.stats();
+                ecosim::writeCsvRow(csv, world.elapsedTime(), stats);
+
+                if (stats.agentCount == 0) {
+                    std::cout << "Extinction after " << world.elapsedTime() << " s\n";
+                    break;
+                }
             }
         }
 
-        std::this_thread::sleep_for(kFakeFrameTime);
-    }
+        // ofstream reports write errors (disk full...) only through its state.
+        csv.flush();
+        if (!csv) {
+            std::cerr << "Error while writing " << options.outputPath << '\n';
+            return EXIT_FAILURE;
+        }
 
-    std::cout << "Finished after " << world.tickCount() << " ticks ("
-              << world.elapsedTime() << " s simulated)\n";
-    return 0;
+        const ecosim::PopulationStats last = world.stats();
+        std::cout << "Simulated " << world.elapsedTime() << " s (" << world.tickCount()
+                  << " ticks), seed " << options.seed << '\n'
+                  << "Final population: " << last.agentCount << " agents, "
+                  << last.foodCount << " food\n"
+                  << "Mean speed: " << last.meanSpeed
+                  << ", mean perception: " << last.meanPerception << '\n'
+                  << "Statistics written to " << options.outputPath << '\n';
+    } catch (const std::exception& error) {
+        // An invalid configuration, for instance.
+        std::cerr << "Error: " << error.what() << '\n';
+        return EXIT_FAILURE;
+    }
+    return EXIT_SUCCESS;
 }
