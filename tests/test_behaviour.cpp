@@ -15,6 +15,7 @@ using Catch::Matchers::ContainsSubstring;
 using Catch::Matchers::WithinAbs;
 using ecosim::Agent;
 using ecosim::Food;
+using ecosim::Genome;
 using ecosim::SimulationConfig;
 using ecosim::Vec2;
 using ecosim::World;
@@ -330,7 +331,7 @@ TEST_CASE("A wandering agent turns by at most wanderTurnRate * dt per step", "[w
     SimulationConfig config = quietConfig();
     config.wanderTurnRate = 2.0f;
     World world(100.0f, 50.0f, config, 99);
-    world.spawnAgent(Agent{{50.0f, 25.0f}, {3.0f, 4.0f}, 100.0f});
+    world.spawnAgent(Agent{{50.0f, 25.0f}, {3.0f, 4.0f}, 100.0f, Genome{}});
 
     bool turnedAtLeastOnce = false;
     for (int i = 0; i < 100; ++i) {
@@ -350,7 +351,7 @@ TEST_CASE("Wandering keeps the speed of the agent", "[world][steer][wander]") {
     SimulationConfig config = quietConfig();
     config.wanderTurnRate = 3.0f;
     World world(100.0f, 50.0f, config, 5);
-    world.spawnAgent(Agent{{50.0f, 25.0f}, {3.0f, 4.0f}, 100.0f});
+    world.spawnAgent(Agent{{50.0f, 25.0f}, {3.0f, 4.0f}, 100.0f, Genome{}});
 
     for (int i = 0; i < 200; ++i) {
         world.step(0.1);
@@ -378,7 +379,7 @@ TEST_CASE("Wandering is deterministic for a given seed", "[world][steer][wander]
 
     auto run = [&config](std::uint64_t seed) {
         World world(100.0f, 50.0f, config, seed);
-        world.spawnAgent(Agent{{50.0f, 25.0f}, {1.0f, 0.0f}, 100.0f});
+        world.spawnAgent(Agent{{50.0f, 25.0f}, {1.0f, 0.0f}, 100.0f, Genome{}});
         for (int i = 0; i < 50; ++i) {
             world.step(0.1);
         }

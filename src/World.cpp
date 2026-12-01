@@ -237,8 +237,9 @@ void World::reproduceAgents() {
     const std::size_t parentCount = agents_.size();
 
     for (std::size_t i = 0; i < parentCount; ++i) {
-        // Copy what we need from the parent: spawnAgent() may reallocate
-        // agents_ and invalidate any reference into it.
+        // `parent` is only valid until spawnAgent(): push_back may reallocate
+        // agents_ and leave it dangling. Everything the child needs is copied
+        // into locals first, and `parent` is not used after the spawn.
         Agent& parent = agents_[i];
         if (!(parent.energy >= config_.reproductionThreshold)) continue;
 
@@ -250,8 +251,10 @@ void World::reproduceAgents() {
                                            config_.genomeBounds, rng_);
         const float angle = gen_angle(rng_);
         const Vec2 direction = {std::cos(angle), std::sin(angle)};
+        const Vec2 birthPlace = parent.position;
 
-        spawnAgent(Agent{parent.position, direction * childGenome.maxSpeed, childEnergy, childGenome});
+        spawnAgent(Agent{birthPlace, direction * childGenome.maxSpeed, childEnergy, childGenome});
+        // Do not touch `parent` below this line.
     }
 }
 

@@ -17,5 +17,7 @@ add_executable(ecosim_tests
   test_reproduction.cpp
 )
 target_link_libraries(ecosim_tests PRIVATE ecosim::core Catch2::Catch2WithMain)
+# Same warnings as the library: a warning in a test is as real as one in src/.
+ecosim_set_warnings(ecosim_tests)
 include(Catch)
 catch_discover_tests(ecosim_tests)

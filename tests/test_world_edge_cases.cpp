@@ -9,6 +9,7 @@
 using Catch::Matchers::WithinAbs;
 using ecosim::Agent;
 using ecosim::Food;
+using ecosim::Genome;
 using ecosim::SimulationConfig;
 using ecosim::Vec2;
 using ecosim::World;
@@ -84,7 +85,7 @@ TEST_CASE("Food that could not spawn at maxFood is discarded, not spawned later"
     world.step(1.0); // 10 pieces due, only 1 fits: the other 9 are dropped
     REQUIRE(world.food().size() == 1);
 
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, 1.0f});
+    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, 1.0f, Genome{}});
     world.step(0.01); // the agent eats the piece, then only 0.1 piece is due
 
     REQUIRE(world.food().empty());
@@ -128,7 +129,7 @@ TEST_CASE("A fast agent pays for the whole distance, not the shortcut through th
     SimulationConfig config = quietConfig();
     config.moveCostPerUnit = 1.0f;
     World world(100.0f, 50.0f, config);
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {80.0f, 0.0f}, 1000.0f});
+    world.spawnAgent(Agent{{10.0f, 10.0f}, {80.0f, 0.0f}, 1000.0f, Genome{}});
 
     world.step(1.0);
 
@@ -140,7 +141,7 @@ TEST_CASE("An agent crossing the world several times in one step stays inside", 
     SimulationConfig config = quietConfig();
     config.moveCostPerUnit = 1.0f;
     World world(100.0f, 50.0f, config);
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {-350.0f, 125.0f}, 1000.0f});
+    world.spawnAgent(Agent{{10.0f, 10.0f}, {-350.0f, 125.0f}, 1000.0f, Genome{}});
 
     world.step(1.0);
 
@@ -157,7 +158,7 @@ TEST_CASE("A still agent only pays its metabolism", "[world][move][edge]") {
     config.moveCostPerUnit = 100.0f;
     config.metabolismPerSecond = 2.0f;
     World world(100.0f, 50.0f, config);
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, 10.0f});
+    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, 10.0f, Genome{}});
 
     world.step(0.5);
 
@@ -173,8 +174,8 @@ TEST_CASE("An agent that dies this step still has priority on the food", "[world
     // Agents eat in vector order, before dead agents are removed: the first
     // agent eats the food even though it dies anyway.
     World world(100.0f, 50.0f, quietConfig());
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, -100.0f});
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, 1.0f});
+    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, -100.0f, Genome{}});
+    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, 1.0f, Genome{}});
     world.spawnFood(Food{{10.0f, 10.0f}, 30.0f});
 
     world.step(0.1);
@@ -186,7 +187,7 @@ TEST_CASE("An agent that dies this step still has priority on the food", "[world
 
 TEST_CASE("Agents eat at their position after moving", "[world][eat][move][edge]") {
     World world(100.0f, 50.0f, quietConfig());
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {10.0f, 0.0f}, 1.0f});
+    world.spawnAgent(Agent{{10.0f, 10.0f}, {10.0f, 0.0f}, 1.0f, Genome{}});
     world.spawnFood(Food{{10.0f, 10.0f}, 5.0f}); // under the start position
     world.spawnFood(Food{{20.0f, 10.0f}, 7.0f}); // under the end position
 
@@ -202,7 +203,7 @@ TEST_CASE("Every agent can die in the same step", "[world][death][edge]") {
     config.metabolismPerSecond = 10.0f;
     World world(100.0f, 50.0f, config);
     for (int i = 0; i < 4; ++i) {
-        world.spawnAgent(Agent{{10.0f * static_cast<float>(i), 10.0f}, {}, 1.0f});
+        world.spawnAgent(Agent{{10.0f * static_cast<float>(i), 10.0f}, {}, 1.0f, Genome{}});
     }
 
     world.step(1.0);

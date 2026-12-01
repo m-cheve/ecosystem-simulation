@@ -97,13 +97,13 @@ TEST_CASE("writeCsvRow() ignores the formatting flags of the stream", "[stats][c
         out << std::showpos;
         ecosim::writeCsvRow(out, 12.5, stats);
         REQUIRE(out.str() == expected);
-        REQUIRE((out.flags() & std::ios_base::showpos));
+        REQUIRE((out.flags() & std::ios_base::showpos) != 0);
     }
     SECTION("hex for the counts, scientific and uppercase for the floats") {
         out << std::hex << std::scientific << std::uppercase;
         ecosim::writeCsvRow(out, 12.5, stats);
         REQUIRE(out.str() == expected);
-        REQUIRE((out.flags() & std::ios_base::hex));
+        REQUIRE((out.flags() & std::ios_base::hex) != 0);
     }
     SECTION("a pending setw does not pad the first column") {
         out << std::setw(10) << std::setfill('#');

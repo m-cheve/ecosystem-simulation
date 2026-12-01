@@ -11,6 +11,7 @@
 using Catch::Matchers::WithinAbs;
 using ecosim::Agent;
 using ecosim::Food;
+using ecosim::Genome;
 using ecosim::SimulationConfig;
 using ecosim::Vec2;
 using ecosim::World;
@@ -113,7 +114,7 @@ TEST_CASE("distanceSquared() takes the shortest path on the torus", "[world][dis
 TEST_CASE("spawnAgent() and spawnFood() add entities with wrapped positions", "[world][spawn]") {
     World world(100.0f, 50.0f, quietConfig());
 
-    world.spawnAgent(Agent{{110.0f, 60.0f}, {1.0f, 2.0f}, 42.0f});
+    world.spawnAgent(Agent{{110.0f, 60.0f}, {1.0f, 2.0f}, 42.0f, Genome{}});
     world.spawnFood(Food{{-10.0f, 5.0f}, 7.0f});
 
     REQUIRE(world.agents().size() == 1);
@@ -206,7 +207,7 @@ TEST_CASE("Agents move by velocity * dt and pay for it in energy", "[world][move
     config.moveCostPerUnit = 0.5f;
     config.metabolismPerSecond = 1.0f;
     World world(100.0f, 50.0f, config);
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {2.0f, 0.0f}, 10.0f});
+    world.spawnAgent(Agent{{10.0f, 10.0f}, {2.0f, 0.0f}, 10.0f, Genome{}});
 
     world.step(0.5);
 
@@ -221,7 +222,7 @@ TEST_CASE("The movement cost uses the distance, not each axis", "[world][move]")
     SimulationConfig config = quietConfig();
     config.moveCostPerUnit = 1.0f;
     World world(100.0f, 50.0f, config);
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {3.0f, 4.0f}, 100.0f}); // speed 5
+    world.spawnAgent(Agent{{10.0f, 10.0f}, {3.0f, 4.0f}, 100.0f, Genome{}}); // speed 5
 
     world.step(1.0);
 
@@ -230,7 +231,7 @@ TEST_CASE("The movement cost uses the distance, not each axis", "[world][move]")
 
 TEST_CASE("Agents wrap around the edges when they move", "[world][move]") {
     World world(100.0f, 50.0f, quietConfig());
-    world.spawnAgent(Agent{{99.5f, 1.0f}, {2.0f, -4.0f}, 10.0f});
+    world.spawnAgent(Agent{{99.5f, 1.0f}, {2.0f, -4.0f}, 10.0f, Genome{}});
 
     world.step(0.5);
 
@@ -247,7 +248,7 @@ TEST_CASE("An agent eats food within the eating radius only", "[world][eat]") {
     SimulationConfig config = quietConfig();
     config.eatRadius = 1.5f;
     World world(100.0f, 50.0f, config);
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, 5.0f});
+    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, 5.0f, Genome{}});
     world.spawnFood(Food{{11.0f, 10.0f}, 30.0f}); // 1 unit away: eaten
     world.spawnFood(Food{{12.0f, 10.0f}, 30.0f}); // 2 units away: too far
 
@@ -262,7 +263,7 @@ TEST_CASE("Food exactly at the eating radius is not eaten", "[world][eat]") {
     SimulationConfig config = quietConfig();
     config.eatRadius = 2.0f;
     World world(100.0f, 50.0f, config);
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, 5.0f});
+    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, 5.0f, Genome{}});
     world.spawnFood(Food{{12.0f, 10.0f}, 30.0f});
 
     world.step(0.1);
@@ -273,7 +274,7 @@ TEST_CASE("Food exactly at the eating radius is not eaten", "[world][eat]") {
 
 TEST_CASE("An agent eats all the food within its radius", "[world][eat]") {
     World world(100.0f, 50.0f, quietConfig());
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, 1.0f});
+    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, 1.0f, Genome{}});
     world.spawnFood(Food{{10.5f, 10.0f}, 2.0f});
     world.spawnFood(Food{{10.0f, 10.5f}, 3.0f});
 
@@ -285,7 +286,7 @@ TEST_CASE("An agent eats all the food within its radius", "[world][eat]") {
 
 TEST_CASE("An agent eats food across an edge of the world", "[world][eat]") {
     World world(100.0f, 50.0f, quietConfig());
-    world.spawnAgent(Agent{{0.2f, 10.0f}, {}, 1.0f});
+    world.spawnAgent(Agent{{0.2f, 10.0f}, {}, 1.0f, Genome{}});
     world.spawnFood(Food{{99.6f, 10.0f}, 10.0f}); // 0.6 units away through the edge
 
     world.step(0.1);
@@ -296,8 +297,8 @@ TEST_CASE("An agent eats food across an edge of the world", "[world][eat]") {
 
 TEST_CASE("A piece of food is eaten only once, by the first agent", "[world][eat]") {
     World world(100.0f, 50.0f, quietConfig());
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, 1.0f});
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, 1.0f});
+    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, 1.0f, Genome{}});
+    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, 1.0f, Genome{}});
     world.spawnFood(Food{{10.0f, 10.0f}, 10.0f});
 
     world.step(0.1);
@@ -315,9 +316,9 @@ TEST_CASE("An agent dies when its energy reaches zero or less", "[world][death]"
     SimulationConfig config = quietConfig();
     config.metabolismPerSecond = 1.0f;
     World world(100.0f, 50.0f, config);
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, 0.4f});  // -0.1 after the step: dies
-    world.spawnAgent(Agent{{20.0f, 10.0f}, {}, 0.5f});  // exactly 0 after the step: dies
-    world.spawnAgent(Agent{{30.0f, 10.0f}, {}, 0.75f}); // 0.25 after the step: lives
+    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, 0.4f, Genome{}});  // -0.1 after the step: dies
+    world.spawnAgent(Agent{{20.0f, 10.0f}, {}, 0.5f, Genome{}});  // exactly 0 after the step: dies
+    world.spawnAgent(Agent{{30.0f, 10.0f}, {}, 0.75f, Genome{}}); // 0.25 after the step: lives
 
     world.step(0.5);
 
@@ -328,11 +329,11 @@ TEST_CASE("An agent dies when its energy reaches zero or less", "[world][death]"
 
 TEST_CASE("Surviving agents keep their order", "[world][death]") {
     World world(100.0f, 50.0f, quietConfig());
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, 1.0f});
-    world.spawnAgent(Agent{{20.0f, 10.0f}, {}, 0.0f}); // already dead
-    world.spawnAgent(Agent{{30.0f, 10.0f}, {}, 1.0f});
-    world.spawnAgent(Agent{{40.0f, 10.0f}, {}, -5.0f}); // already dead
-    world.spawnAgent(Agent{{50.0f, 10.0f}, {}, 1.0f});
+    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, 1.0f, Genome{}});
+    world.spawnAgent(Agent{{20.0f, 10.0f}, {}, 0.0f, Genome{}}); // already dead
+    world.spawnAgent(Agent{{30.0f, 10.0f}, {}, 1.0f, Genome{}});
+    world.spawnAgent(Agent{{40.0f, 10.0f}, {}, -5.0f, Genome{}}); // already dead
+    world.spawnAgent(Agent{{50.0f, 10.0f}, {}, 1.0f, Genome{}});
 
     world.step(0.1);
 
@@ -346,7 +347,7 @@ TEST_CASE("An agent that reaches food on its last breath survives", "[world][dea
     SimulationConfig config = quietConfig();
     config.metabolismPerSecond = 1.0f;
     World world(100.0f, 50.0f, config);
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, 0.25f}); // -0.25 after moving...
+    world.spawnAgent(Agent{{10.0f, 10.0f}, {}, 0.25f, Genome{}}); // -0.25 after moving...
     world.spawnFood(Food{{10.0f, 10.0f}, 30.0f});      // ...but eats before dying
 
     world.step(0.5);
@@ -398,7 +399,7 @@ TEST_CASE("A rejected step leaves the agents untouched", "[world][step]") {
     SimulationConfig config = quietConfig();
     config.metabolismPerSecond = 1.0f;
     World world(100.0f, 50.0f, config);
-    world.spawnAgent(Agent{{10.0f, 10.0f}, {1.0f, 0.0f}, 5.0f});
+    world.spawnAgent(Agent{{10.0f, 10.0f}, {1.0f, 0.0f}, 5.0f, Genome{}});
 
     REQUIRE_THROWS_AS(world.step(-1.0), std::invalid_argument);
 
