@@ -56,6 +56,8 @@ void validate(const SimulationConfig& config) {
     if (config.genomeBounds.min.perceptionRadius > config.genomeBounds.max.perceptionRadius) {
         throw std::invalid_argument("genomeBounds.min.perceptionRadius must be <= genomeBounds.max.perceptionRadius");
     }
+
+    requirePositive(config.gridCellSize, "gridCellSize");
 }
 
 } // namespace ecosim

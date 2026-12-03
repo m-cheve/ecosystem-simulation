@@ -31,6 +31,7 @@ struct SimulationConfig {
     float offspringEnergyFraction = 0.5f; ///< Fraction of the parent's energy given to its child.
     float mutationStdDev = 0.1f;          ///< Standard deviation of the relative mutation of each trait (see mutated()).
     GenomeBounds genomeBounds;            ///< Range allowed for each trait after a mutation.
+    float gridCellSize = 10.0f;           ///< Smallest side of a cell of the spatial grid (see SpatialGrid). Only changes speed, never results.
 };
 
 /**
@@ -43,7 +44,7 @@ struct SimulationConfig {
  * reproductionThreshold must be > 0; offspringEnergyFraction must be
  * strictly between 0 and 1. In genomeBounds, every value must be finite and
  * >= 0, and each min must be <= the matching max. The counts can be any
- * value, including 0.
+ * value, including 0. gridCellSize must be > 0.
  *
  * agentSpeed and perceptionRadius do not have to lie inside genomeBounds:
  * the bounds only apply to mutated genomes.
