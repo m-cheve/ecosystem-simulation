@@ -4,6 +4,8 @@
 #include <optional>
 #include <stdexcept>
 #include <numbers>
+#include <algorithm>
+#include <utility>
 
 namespace ecosim {
 
@@ -52,7 +54,8 @@ World::World(float width, float height, const SimulationConfig& config, std::uin
     : width_(validateSize(width)),
       height_(validateSize(height)),
       config_(validateConfig(config)),
-      rng_(seed)
+      rng_(seed),
+      foodGrid_(width_, height_, config_.gridCellSize)
 {}
 
 float World::width() const noexcept {
@@ -81,6 +84,10 @@ const std::vector<Agent>& World::agents() const noexcept {
 
 const std::vector<Food>& World::food() const noexcept {
     return food_;
+}
+
+const SpatialGrid& World::foodGrid() const noexcept {
+    return foodGrid_;
 }
 
 void World::populate() {
@@ -119,6 +126,7 @@ void World::spawnAgent(const Agent& agent) {
 void World::spawnFood(const Food& food) {
     Food wrappedFood = {World::wrap(food.position), food.energy};
     food_.push_back(wrappedFood);
+    foodGrid_.insert(food_.size() - 1, wrappedFood.position);
 }
 
 PopulationStats World::stats() const {
@@ -192,18 +200,30 @@ std::optional<std::size_t> World::nearestFood(Vec2 position,
     if (!(std::isfinite(radius) && radius >= 0.0f))
         throw std::invalid_argument("The radius must be finite and >= 0");
 
+    // TODO(step 5): replace the scan of the whole vector below with
+    // foodGrid_.query(position, radius, queryBuffer_), then check the exact
+    // distance of each candidate only.
+    // Careful: the candidates come in no particular order. A scan by index
+    // keeps the lowest index on a tie; the new loop must do the same, or the
+    // simulation stops being identical (see test_food_grid.cpp).
     std::optional<std::size_t> result = std::nullopt;
+
+    foodGrid_.query(position, radius, queryBuffer_);
+
     // Any food within the radius is strictly closer than this.
     float bestDistance = radius * radius;
 
-    for (std::size_t i = 0; i < food_.size(); ++i) {
-        const float foodDistance = distanceSquared(position, food_[i].position);
+    for (std::size_t foodID : queryBuffer_) {
+        const float foodDistance = distanceSquared(position, food_[foodID].position);
+        if (foodDistance == bestDistance && result) {
+            result = result < foodID ? result: foodID;
+            continue;
+        }
         if (foodDistance < bestDistance) {
             bestDistance = foodDistance;
-            result = i;
+            result = foodID;
         }
     }
-
     return result;
 }
 
@@ -275,17 +295,51 @@ void World::moveAgents(double dt) {
 }
 
 void World::feedAgents() {
+    // TODO(step 5): use foodGrid_ instead of scanning every piece for every agent.
+    // Hints:
+    //  - erase() inside the loop shifts the indices and makes the grid wrong:
+    //    mark the eaten food instead (a std::vector<char> of flags), and
+    //    remove it in one pass after the loop, keeping the order of the rest
+    //    (O(n) instead of O(n) per erase()).
+    //  - For each agent, query the grid with eatRadius, and process the
+    //    candidates in increasing index order (sort them): float additions
+    //    in another order would change the last bits of the energy.
+    //  - The indices have changed after the removal: rebuild the grid
+    //    (clear() then insert() every piece). Only when something was eaten.
     const float eatRadiusSquare = config_.eatRadius * config_.eatRadius;
 
+
+    std::vector<char> eaten(food_.size(), 0);
+    bool anyEaten = false;
+
     for (Agent& agent : agents_) {
-        for (auto food = food_.begin(); food != food_.end(); ) {
-            if (distanceSquared(agent.position, food->position) < eatRadiusSquare) {
-                agent.energy += food->energy;
-                food = food_.erase(food); // erase() keeps the order: needed for determinism
-            } else {
-                ++food;
+        foodGrid_.query(agent.position, config_.eatRadius, queryBuffer_);
+
+        std::sort(queryBuffer_.begin(), queryBuffer_.end());
+
+        for (const std::size_t foodID: queryBuffer_) {
+            const Food& food = food_[foodID];
+
+            if (distanceSquared(agent.position, food.position) < eatRadiusSquare
+                             && eaten[foodID] == 0) {
+                agent.energy += food.energy;
+                eaten[foodID] = 1;
+                anyEaten = true;
             }
         }
+    }
+
+    if (anyEaten) {
+        foodGrid_.clear();
+        std::size_t kept = 0;
+        for (std::size_t i = 0; i < eaten.size(); ++i) {
+            if (eaten[i] == 0) {
+                std::swap(food_[kept], food_[i]);
+                foodGrid_.insert(kept, food_[kept].position);
+                ++kept;
+            }
+        }
+        food_.resize(kept);
     }
 }
 

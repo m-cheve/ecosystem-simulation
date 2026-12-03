@@ -2,6 +2,7 @@
 
 #include "ecosim/Agent.hpp"
 #include "ecosim/SimulationConfig.hpp"
+#include "ecosim/SpatialGrid.hpp"
 #include "ecosim/Stats.hpp"
 #include "ecosim/Vec2.hpp"
 
@@ -79,8 +80,20 @@ public:
 
     /**
      * @brief Adds one piece of food. Its position is wrapped into the world first.
+     *
+     * Its index (food().size() - 1 after the call) is inserted into foodGrid().
      */
     void spawnFood(const Food& food);
+
+    /**
+     * @brief Returns the spatial grid of the food.
+     *
+     * Built with the size of the world and config().gridCellSize.
+     * Invariant, true between any two public calls: the grid holds exactly
+     * the indices 0 .. food().size() - 1, each once, in the cell of the
+     * position of that food. Exposed so the tests can check this invariant.
+     */
+    [[nodiscard]] const SpatialGrid& foodGrid() const noexcept;
 
     /**
      * @brief Returns a snapshot of the population: counts and means.
@@ -171,6 +184,10 @@ public:
      * @param position A point inside the world.
      * @param radius   The search radius. Must be finite and >= 0; 0 never
      *                 finds anything.
+     * Uses foodGrid(): only the food in the cells around @p position is
+     * checked. The result is exactly the one of a scan of the whole food()
+     * vector, ties included.
+     *
      * @return The index of that food in food(), or std::nullopt if there is none.
      * @throws std::invalid_argument if the radius is not finite (NaN or
      *         infinity) or is < 0.
@@ -212,7 +229,13 @@ private:
      * Agents are processed in order; each agent eats every piece of food
      * strictly closer than eatRadius (using distanceSquared()), gaining its
      * energy. A piece of food is eaten at most once: an agent earlier in the
-     * vector has priority.
+     * vector has priority. An agent eating several pieces in the same step
+     * adds their energies in increasing index order (float additions are not
+     * associative: another order would change the last bits).
+     *
+     * Uses foodGrid() to find the candidates. The eaten food is removed
+     * afterwards, keeping the order of the remaining food, and the grid is
+     * rebuilt if anything was eaten.
      */
     void feedAgents();
 
@@ -260,6 +283,12 @@ private:
     double foodSpawnAccumulator_ = 0.0; ///< Fractional food waiting to be spawned.
     std::uint64_t tickCount_ = 0;       ///< Number of steps performed.
     double elapsedTime_ = 0.0;          ///< Total simulated time, in seconds.
+    SpatialGrid foodGrid_;              ///< Index of food_ by position (see foodGrid()).
+    /// Scratch buffer for foodGrid_.query(), reused to avoid an allocation per
+    /// query. `mutable` because nearestFood() is const: the buffer is not part
+    /// of the observable state of the world. (Not thread-safe: two threads
+    /// calling nearestFood() on the same world would share it.)
+    mutable std::vector<std::size_t> queryBuffer_;
 };
 
 } // namespace ecosim
