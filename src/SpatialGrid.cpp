@@ -96,6 +96,14 @@ AxisRange axisRange(double center, double radius, double cellSize, long long cel
     if (!(hi - lo + 1.0 < static_cast<double>(cells))) {
         return {0, cells}; // the range covers the whole axis: visit each cell exactly once
     }
+    // A center far outside the world (or NaN) gives a lo that a long long
+    // cannot hold: converting it would be undefined behaviour. Visiting every
+    // cell is always correct, only slower, and never happens for a point
+    // inside the world (|lo| <= kMaxCellsPerAxis + 1 there).
+    constexpr double kLimit = 1e15; // far below 2^63, far above any cell count
+    if (!(std::fabs(lo) < kLimit)) {
+        return {0, cells};
+    }
     const long long first = ((static_cast<long long>(lo) % cells) + cells) % cells; // modulo that stays positive
     return {first, static_cast<long long>(hi - lo) + 1};
 }

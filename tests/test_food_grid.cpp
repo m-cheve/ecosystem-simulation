@@ -14,6 +14,7 @@
 #include <limits>
 #include <optional>
 #include <random>
+#include <stdexcept>
 #include <vector>
 
 using Catch::Matchers::ContainsSubstring;
@@ -326,4 +327,157 @@ TEST_CASE("The size of the cells never changes the simulation", "[world][grid][d
     REQUIRE_FALSE(reference.agents().empty());
     REQUIRE(sameBits(reference, a));
     REQUIRE(sameBits(reference, b));
+}
+
+// ---------------------------------------------------------------------------
+// Edge cases
+// ---------------------------------------------------------------------------
+
+TEST_CASE("spawnFood() rejects a position that is not finite", "[world][grid][spawn][edge]") {
+    // wrap() turns an infinity into NaN, which has no cell in the grid.
+    constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
+    constexpr float kInf = std::numeric_limits<float>::infinity();
+    World world(100.0f, 50.0f, quietConfig());
+    world.spawnFood(Food{{10.0f, 10.0f}, 1.0f});
+
+    for (const Vec2 bad : {Vec2{kNaN, 10.0f}, Vec2{10.0f, kNaN}, Vec2{kInf, 10.0f}, Vec2{10.0f, -kInf}}) {
+        CAPTURE(bad.x, bad.y);
+        REQUIRE_THROWS_AS(world.spawnFood(Food{bad, 1.0f}), std::invalid_argument);
+        // Left unchanged: no half-added food, the grid still matches.
+        REQUIRE(world.food().size() == 1);
+        requireGridInSync(world);
+    }
+
+    // Huge but finite coordinates are still wrapped and accepted.
+    world.spawnFood(Food{{std::numeric_limits<float>::max(), -1e30f}, 1.0f});
+    REQUIRE(world.food().size() == 2);
+    requireGridInSync(world);
+}
+
+TEST_CASE("Eating every piece empties the grid, which then fills again", "[world][grid][feed][edge]") {
+    SimulationConfig config = quietConfig();
+    config.eatRadius = 3.0f;
+    World world(100.0f, 50.0f, config);
+    for (int i = 0; i < 5; ++i) {
+        world.spawnFood(Food{{50.0f + static_cast<float>(i) * 0.5f, 25.0f}, 1.0f});
+    }
+    world.spawnAgent(Agent{{51.0f, 25.0f}, {}, 1.0f, Genome{}});
+
+    world.step(0.1);
+    REQUIRE(world.food().empty());
+    REQUIRE(world.foodGrid().size() == 0);
+    REQUIRE_FALSE(world.nearestFood({51.0f, 25.0f}, 1000.0f).has_value());
+
+    // The indices start from 0 again.
+    world.spawnFood(Food{{10.0f, 10.0f}, 1.0f});
+    requireGridInSync(world);
+    REQUIRE(world.nearestFood({11.0f, 10.0f}, 2.0f) == 0u);
+}
+
+TEST_CASE("An eat radius larger than the world: the first agent eats everything", "[world][grid][feed][edge]") {
+    // The query covers the whole grid (each cell once): no piece counted twice.
+    SimulationConfig config = quietConfig();
+    config.eatRadius = std::numeric_limits<float>::max(); // eatRadius^2 is infinite
+    config.gridCellSize = 7.0f;
+    World world(100.0f, 50.0f, config);
+
+    std::mt19937_64 rng(5);
+    std::uniform_real_distribution<float> rx(0.0f, 100.0f);
+    std::uniform_real_distribution<float> ry(0.0f, 50.0f);
+    std::uniform_real_distribution<float> re(0.1f, 3.0f);
+    float expected = 1.0f;
+    for (int i = 0; i < 100; ++i) {
+        const Food piece{{rx(rng), ry(rng)}, re(rng)};
+        world.spawnFood(piece);
+        expected += piece.energy; // same order as feedAgents(): by index
+    }
+    world.spawnAgent(Agent{{50.0f, 25.0f}, {}, 1.0f, Genome{}});
+    world.spawnAgent(Agent{{0.0f, 0.0f}, {}, 1.0f, Genome{}});
+
+    world.step(0.1);
+
+    REQUIRE(world.food().empty());
+    REQUIRE(world.foodGrid().size() == 0);
+    REQUIRE(world.agents().at(0).energy == expected); // exact
+    REQUIRE(world.agents().at(1).energy == 1.0f);
+}
+
+TEST_CASE("nearestFood() matches a scan with extreme radii", "[world][grid][perception][edge]") {
+    SimulationConfig config = quietConfig();
+    config.gridCellSize = 4.0f;
+    World world(100.0f, 50.0f, config);
+    world.spawnFood(Food{{10.0f, 10.0f}, 1.0f});
+    world.spawnFood(Food{{90.0f, 40.0f}, 1.0f});
+    world.spawnFood(Food{{30.0f, 25.0f}, 1.0f});
+
+    for (const float radius : {0.0f, 1e-30f /* radius^2 is 0 in float */, 1e-3f, 49.0f, 1e20f,
+                               std::numeric_limits<float>::max()}) {
+        for (const Vec2 position : {Vec2{10.0f, 10.0f}, Vec2{0.0f, 0.0f}, Vec2{99.9f, 49.9f}}) {
+            CAPTURE(radius, position.x, position.y);
+            REQUIRE(world.nearestFood(position, radius) == nearestByScan(world, position, radius));
+        }
+    }
+    // On the food itself: distance 0 < any radius whose square is > 0.
+    REQUIRE(world.nearestFood({10.0f, 10.0f}, 1e-3f) == 0u);
+    REQUIRE_FALSE(world.nearestFood({10.0f, 10.0f}, 1e-30f).has_value());
+}
+
+TEST_CASE("An agent at a NaN position neither sees nor eats food", "[world][grid][edge]") {
+    // spawnAgent() wraps an infinite position to NaN. The queries of this
+    // agent cover the whole grid; every distance is NaN, so nothing matches.
+    SimulationConfig config = quietConfig();
+    config.eatRadius = 5.0f;
+    World world(100.0f, 50.0f, config);
+    world.spawnFood(Food{{10.0f, 10.0f}, 1.0f});
+    world.spawnAgent(Agent{{std::numeric_limits<float>::infinity(), 10.0f}, {1.0f, 0.0f}, 1.0f,
+                           Genome{1.0f, 1000.0f}});
+
+    REQUIRE_FALSE(world.nearestFood(world.agents().at(0).position, 1000.0f).has_value());
+    world.step(0.1);
+    REQUIRE(world.food().size() == 1);
+    requireGridInSync(world);
+}
+
+TEST_CASE("The grid stays in sync over a long run", "[world][grid][property]") {
+    // Everything on, small cells: eating, spawning and maxFood mix every step.
+    SimulationConfig config;
+    config.initialAgentCount = 80;
+    config.initialFoodCount = 200;
+    config.foodSpawnPerSecond = 60.0f;
+    config.maxFood = 250;
+    config.gridCellSize = 3.0f;
+    World world(120.0f, 90.0f, config, 11);
+    world.populate();
+
+    std::size_t eatenSteps = 0;
+    for (int i = 0; i < 300; ++i) {
+        const std::size_t before = world.food().size();
+        world.step(1.0 / 30.0);
+        if (world.food().size() < before) ++eatenSteps;
+        if (i % 25 == 0) {
+            CAPTURE(i);
+            requireGridInSync(world);
+        }
+    }
+    requireGridInSync(world);
+    REQUIRE(eatenSteps > 0); // the run did remove food at some point
+}
+
+TEST_CASE("A copied world has its own grid", "[world][grid]") {
+    SimulationConfig config = quietConfig();
+    config.eatRadius = 2.0f;
+    World original(100.0f, 50.0f, config);
+    original.spawnFood(Food{{10.0f, 10.0f}, 1.0f});
+    original.spawnFood(Food{{60.0f, 30.0f}, 1.0f});
+
+    World copy = original;
+    copy.spawnAgent(Agent{{10.0f, 10.0f}, {}, 1.0f, Genome{}});
+    copy.step(0.1); // eats piece 0: the grid of the copy is rebuilt
+    copy.spawnFood(Food{{80.0f, 5.0f}, 1.0f});
+
+    REQUIRE(original.food().size() == 2);
+    requireGridInSync(original);
+    REQUIRE(original.nearestFood({10.0f, 10.0f}, 1.0f) == 0u);
+    REQUIRE(copy.food().size() == 2);
+    requireGridInSync(copy);
 }

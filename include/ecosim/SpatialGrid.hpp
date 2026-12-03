@@ -106,7 +106,8 @@ public:
      * ids that are farther away: the caller must check the exact distance.
      * The order of the ids is unspecified.
      *
-     * @param position A point inside the world.
+     * @param position A point inside the world. A point outside it, even
+     *                 very far or NaN, is safe: at worst, every cell is visited.
      * @param radius   Search radius. Must be finite and >= 0 (not checked).
      * @param out      Cleared first, then filled. Passing the same vector to
      *                 every query reuses its memory.

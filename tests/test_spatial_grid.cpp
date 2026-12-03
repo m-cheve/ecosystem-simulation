@@ -518,3 +518,49 @@ TEST_CASE("query() in a huge world where the grid is capped", "[grid][edge]") {
         }
     }
 }
+
+TEST_CASE("query() with a center outside the world", "[grid][edge]") {
+    // Not a valid input for World, but query() must stay defined behaviour:
+    // a center of 1e30 gives a first cell of ~1e29, which does not fit in an
+    // integer. Run with ECOSIM_ENABLE_SANITIZERS (float-cast-overflow) to
+    // catch a regression.
+    constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
+    constexpr float kMaxFloat = std::numeric_limits<float>::max();
+    SpatialGrid grid(100.0f, 50.0f, 10.0f);
+    for (std::size_t i = 0; i < 20; ++i) {
+        grid.insert(i, {static_cast<float>(i) * 5.0f, static_cast<float>(i) * 2.5f});
+    }
+
+    SECTION("just outside: wrapped like any other square") {
+        // x = 101 is x = 1 on the torus: sees the point at x = 0.
+        REQUIRE(contains(queryOf(grid, {101.0f, 0.0f}, 2.0f), 0));
+        REQUIRE(contains(queryOf(grid, {-4.0f, 47.5f}, 2.0f), 19)); // -4 is 96, 2 from 95
+    }
+    SECTION("very far or not a number on both axes: every id, each once") {
+        for (const Vec2 center : {Vec2{1e30f, -1e30f}, Vec2{kMaxFloat, kMaxFloat}, Vec2{kNaN, kNaN}}) {
+            CAPTURE(center.x, center.y);
+            const auto ids = queryOf(grid, center, 1.0f);
+            REQUIRE(ids.size() == 20);
+            REQUIRE_FALSE(hasDuplicates(ids));
+        }
+    }
+    SECTION("very far on one axis: that whole axis, the other one as usual") {
+        // y = 5 with a radius of 1 only touches row 0, which holds ids 0 to 3.
+        for (const float x : {1e30f, -1e30f, kMaxFloat, kNaN}) {
+            CAPTURE(x);
+            auto ids = queryOf(grid, {x, 5.0f}, 1.0f);
+            std::sort(ids.begin(), ids.end());
+            REQUIRE(ids == std::vector<std::size_t>{0, 1, 2, 3});
+        }
+    }
+}
+
+TEST_CASE("query() with a NaN radius visits every cell", "[grid][edge]") {
+    // NaN is outside the documented range, but must not crash nor duplicate.
+    SpatialGrid grid(100.0f, 100.0f, 10.0f);
+    grid.insert(0, {5.0f, 5.0f});
+    grid.insert(1, {95.0f, 95.0f});
+    const auto ids = queryOf(grid, {50.0f, 50.0f}, std::numeric_limits<float>::quiet_NaN());
+    REQUIRE(ids.size() == 2);
+    REQUIRE_FALSE(hasDuplicates(ids));
+}

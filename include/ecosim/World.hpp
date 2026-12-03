@@ -82,6 +82,9 @@ public:
      * @brief Adds one piece of food. Its position is wrapped into the world first.
      *
      * Its index (food().size() - 1 after the call) is inserted into foodGrid().
+     *
+     * @throws std::invalid_argument if a coordinate of the position is not
+     *         finite (NaN or infinity). The world is left unchanged.
      */
     void spawnFood(const Food& food);
 
@@ -181,13 +184,13 @@ public:
      * so the search goes through the edges of the world). When several pieces
      * are at exactly the same distance, the one with the lowest index wins.
      *
-     * @param position A point inside the world.
-     * @param radius   The search radius. Must be finite and >= 0; 0 never
-     *                 finds anything.
      * Uses foodGrid(): only the food in the cells around @p position is
      * checked. The result is exactly the one of a scan of the whole food()
      * vector, ties included.
      *
+     * @param position A point inside the world.
+     * @param radius   The search radius. Must be finite and >= 0; 0 never
+     *                 finds anything.
      * @return The index of that food in food(), or std::nullopt if there is none.
      * @throws std::invalid_argument if the radius is not finite (NaN or
      *         infinity) or is < 0.
