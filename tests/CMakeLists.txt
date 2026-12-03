@@ -15,6 +15,7 @@ add_executable(ecosim_tests
   test_genome.cpp
   test_stats.cpp
   test_reproduction.cpp
+  test_spatial_grid.cpp
 )
 target_link_libraries(ecosim_tests PRIVATE ecosim::core Catch2::Catch2WithMain)
 # Same warnings as the library: a warning in a test is as real as one in src/.

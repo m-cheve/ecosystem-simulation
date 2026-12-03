@@ -1,6 +1,7 @@
 add_library(ecosim_core
   Vec2.cpp
   Genome.cpp
+  SpatialGrid.cpp
   Stats.cpp
   SimulationConfig.cpp
   World.cpp
