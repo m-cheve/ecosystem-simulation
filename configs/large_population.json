@@ -1,0 +1,11 @@
+// A richer world than the default: about 100 to 250 agents instead of 5 to 15,
+// so the means in the CSV are far less noisy.
+// Only the keys that differ from the defaults are listed: every missing key
+// keeps its default value (see configs/default.json for all of them).
+// Usage: ./build/release/app/ecosim stats.csv 600 0 configs/large_population.json
+{
+    "initialAgentCount": 100,
+    "foodSpawnPerSecond": 40,   // 8 times the default: the main limit on the population
+    "maxFood": 1000,
+    "moveCostPerUnit": 0.2      // travelling is cheaper, so fewer agents starve
+}

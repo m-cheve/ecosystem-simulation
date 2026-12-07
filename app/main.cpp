@@ -1,3 +1,4 @@
+#include "ecosim/ConfigIO.hpp"
 #include "ecosim/Stats.hpp"
 #include "ecosim/World.hpp"
 
@@ -24,6 +25,7 @@ struct Options {
     std::string outputPath = "stats.csv";
     std::uint64_t durationSeconds = 600; // 10 minutes of simulated time
     std::uint64_t seed = 0;
+    std::string configPath;              // empty: the default configuration
 };
 
 /// Parses @p text as a whole unsigned integer. Returns false on any garbage
@@ -35,15 +37,15 @@ bool parseUnsigned(std::string_view text, std::uint64_t& value) {
 }
 
 void printUsage(const char* program) {
-    std::cerr << "Usage: " << program << " [output.csv] [duration_seconds] [seed]\n"
-              << "Defaults: stats.csv, 600 s of simulated time, seed 0.\n";
+    std::cerr << "Usage: " << program << " [output.csv] [duration_seconds] [seed] [config.json]\n"
+              << "Defaults: stats.csv, 600 s of simulated time, seed 0, default configuration.\n";
 }
 
 } // namespace
 
 int main(int argc, char* argv[]) {
     Options options;
-    if (argc > 4) {
+    if (argc > 5) {
         printUsage(argv[0]);
         return EXIT_FAILURE;
     }
@@ -55,10 +57,23 @@ int main(int argc, char* argv[]) {
         printUsage(argv[0]);
         return EXIT_FAILURE;
     }
+    if (argc > 4) options.configPath = argv[4];
     if (argc > 3 && !parseUnsigned(argv[3], options.seed)) {
         std::cerr << "Invalid seed: " << argv[3] << '\n';
         printUsage(argv[0]);
         return EXIT_FAILURE;
+    }
+
+    // Load the configuration before creating the CSV file: an invalid
+    // configuration must not leave an empty file behind.
+    ecosim::SimulationConfig config;
+    if (!options.configPath.empty()) {
+        try {
+            config = ecosim::loadConfig(options.configPath);
+        } catch (const std::exception& error) {
+            std::cerr << "Error: " << error.what() << '\n';
+            return EXIT_FAILURE;
+        }
     }
 
     std::ofstream csv(options.outputPath);
@@ -68,7 +83,7 @@ int main(int argc, char* argv[]) {
     }
 
     try {
-        ecosim::World world(kWorldSize, kWorldSize, ecosim::SimulationConfig{}, options.seed);
+        ecosim::World world(kWorldSize, kWorldSize, config, options.seed);
         world.populate();
 
         // Headless run: no rendering, so there is no frame time to keep up
@@ -104,14 +119,15 @@ int main(int argc, char* argv[]) {
 
         const ecosim::PopulationStats last = world.stats();
         std::cout << "Simulated " << world.elapsedTime() << " s (" << world.tickCount()
-                  << " ticks), seed " << options.seed << '\n'
+                  << " ticks), seed " << options.seed << ", configuration "
+                  << (options.configPath.empty() ? "(default)" : options.configPath) << '\n'
                   << "Final population: " << last.agentCount << " agents, "
                   << last.foodCount << " food\n"
                   << "Mean speed: " << last.meanSpeed
                   << ", mean perception: " << last.meanPerception << '\n'
                   << "Statistics written to " << options.outputPath << '\n';
     } catch (const std::exception& error) {
-        // An invalid configuration, for instance.
+        // An invalid world size, for instance.
         std::cerr << "Error: " << error.what() << '\n';
         return EXIT_FAILURE;
     }

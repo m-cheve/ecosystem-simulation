@@ -1,0 +1,29 @@
+{
+    "initialAgentCount": 50,
+    "initialFoodCount": 100,
+    "initialEnergy": 100.0,
+    "agentSpeed": 10.0,
+    "moveCostPerUnit": 0.5,
+    "metabolismPerSecond": 1.0,
+    "foodEnergy": 30.0,
+    "eatRadius": 1.5,
+    "foodSpawnPerSecond": 5.0,
+    "maxFood": 300,
+    "perceptionRadius": 10.0,
+    "wanderTurnRate": 3.0,
+    "perceptionCostPerUnit": 0.05,
+    "reproductionThreshold": 150.0,
+    "offspringEnergyFraction": 0.5,
+    "mutationStdDev": 0.1,
+    "genomeBounds": {
+        "min": {
+            "maxSpeed": 0.5,
+            "perceptionRadius": 0.0
+        },
+        "max": {
+            "maxSpeed": 50.0,
+            "perceptionRadius": 50.0
+        }
+    },
+    "gridCellSize": 10.0
+}
