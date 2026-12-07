@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.25) # 3.25: FetchContent_Declare(... SYSTEM)
 project(EcosystemSimulation VERSION 0.1.0 LANGUAGES CXX)
 
 option(ECOSIM_BUILD_TESTS "Compile tests" ON)
