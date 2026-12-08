@@ -18,8 +18,9 @@ add_executable(ecosim_tests
   test_spatial_grid.cpp
   test_food_grid.cpp
   test_config_io.cpp
+  test_stats_history.cpp
 )
-target_link_libraries(ecosim_tests PRIVATE ecosim::core Catch2::Catch2WithMain)
+target_link_libraries(ecosim_tests PRIVATE ecosim::ui Catch2::Catch2WithMain)
 # Same warnings as the library: a warning in a test is as real as one in src/.
 ecosim_set_warnings(ecosim_tests)
 include(Catch)
