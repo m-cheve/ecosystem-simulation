@@ -20,6 +20,7 @@ add_executable(ecosim_tests
   test_config_io.cpp
   test_camera.cpp
   test_stats_history.cpp
+  test_simulation_controller.cpp
 )
 target_link_libraries(ecosim_tests PRIVATE ecosim::ui Catch2::Catch2WithMain)
 # Same warnings as the library: a warning in a test is as real as one in src/.

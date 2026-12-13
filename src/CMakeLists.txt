@@ -28,11 +28,12 @@ target_compile_features(ecosim_core PUBLIC cxx_std_20)
 target_link_libraries(ecosim_core PRIVATE nlohmann_json::nlohmann_json)
 ecosim_set_warnings(ecosim_core)
 
-# The logic of the interactive viewer (camera, history of statistics),
-# without any graphics library: tested like the core.
+# The logic of the interactive viewer (camera, history of statistics, control
+# of the simulation), without any graphics library: tested like the core.
 add_library(ecosim_ui
   Camera.cpp
   StatsHistory.cpp
+  SimulationController.cpp
 )
 add_library(ecosim::ui ALIAS ecosim_ui)
 target_link_libraries(ecosim_ui PUBLIC ecosim::core)
