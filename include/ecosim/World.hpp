@@ -197,6 +197,19 @@ public:
      */
     [[nodiscard]] std::optional<std::size_t> nearestFood(Vec2 position, float radius) const;
 
+    /**
+     * @brief Returns the energy @p agent loses per second at its current velocity.
+     *
+     * moveCostPerUnit * length(velocity) + metabolismPerSecond
+     *   + perceptionCostPerUnit * genome.perceptionRadius.
+     * step(dt) removes exactly this value * dt from each agent (before eating).
+     * Always >= 0 for a valid configuration.
+     *
+     * @param agent  Any agent: it does not have to be in this world.
+     * @return The energy cost per second of @p agent, with this world's configuration.
+     */
+    [[nodiscard]] float energyCostPerSecond(const Agent& agent) const noexcept;
+
 private:
     /**
      * @brief Chooses the direction of every agent for this step.

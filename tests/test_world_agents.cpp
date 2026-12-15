@@ -1,6 +1,7 @@
 #include "ecosim/World.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
@@ -201,6 +202,56 @@ TEST_CASE("Different seeds give different simulations", "[world][determinism]") 
 // ---------------------------------------------------------------------------
 // Movement and energy
 // ---------------------------------------------------------------------------
+
+TEST_CASE("energyCostPerSecond adds the movement, metabolism and perception costs", "[world][move]") {
+    SimulationConfig config = quietConfig();
+    config.moveCostPerUnit = 0.5f;
+    config.metabolismPerSecond = 1.0f;
+    config.perceptionCostPerUnit = 0.1f;
+    const World world(100.0f, 50.0f, config);
+
+    // 0.5 * 5 (speed of {3, 4}: the length, not each axis) + 1 + 0.1 * 20 = 5.5.
+    // The perception cost uses genome.perceptionRadius (20), not config.perceptionRadius (0).
+    const Agent agent{{10.0f, 10.0f}, {3.0f, 4.0f}, 10.0f, Genome{5.0f, 20.0f}};
+    REQUIRE_THAT(world.energyCostPerSecond(agent), WithinAbs(5.5, 1e-5));
+}
+
+TEST_CASE("energyCostPerSecond of a stopped agent is the metabolism and perception only", "[world][move]") {
+    SimulationConfig config = quietConfig();
+    config.moveCostPerUnit = 0.5f;
+    config.metabolismPerSecond = 1.0f;
+    config.perceptionCostPerUnit = 0.1f;
+    const World world(100.0f, 50.0f, config);
+
+    // 1 + 0.1 * 20 = 3
+    const Agent agent{{10.0f, 10.0f}, {0.0f, 0.0f}, 10.0f, Genome{5.0f, 20.0f}};
+    REQUIRE_THAT(world.energyCostPerSecond(agent), WithinAbs(3.0, 1e-5));
+}
+
+TEST_CASE("energyCostPerSecond is 0 when every cost is 0", "[world][move]") {
+    SimulationConfig config = quietConfig();
+    config.perceptionCostPerUnit = 0.0f; // quietConfig() keeps the default perception cost
+    const World world(100.0f, 50.0f, config);
+    const Agent agent{{10.0f, 10.0f}, {3.0f, 4.0f}, 10.0f, Genome{5.0f, 20.0f}};
+
+    REQUIRE(world.energyCostPerSecond(agent) == 0.0f);
+}
+
+TEST_CASE("step(dt) removes exactly energyCostPerSecond * dt", "[world][move]") {
+    SimulationConfig config = quietConfig();
+    config.moveCostPerUnit = 0.5f;
+    config.metabolismPerSecond = 1.0f;
+    config.perceptionCostPerUnit = 0.1f;
+    const double dt = GENERATE(1.0 / 60.0, 0.25, 1.0);
+    World world(100.0f, 50.0f, config);
+    // perceptionRadius 20 but no food: the agent goes straight, its velocity does not change.
+    world.spawnAgent(Agent{{10.0f, 10.0f}, {3.0f, 4.0f}, 100.0f, Genome{5.0f, 20.0f}});
+    const float expectedCost = world.energyCostPerSecond(world.agents().at(0)) * static_cast<float>(dt);
+
+    world.step(dt);
+
+    REQUIRE_THAT(world.agents().at(0).energy, WithinAbs(100.0 - expectedCost, 1e-4));
+}
 
 TEST_CASE("Agents move by velocity * dt and pay for it in energy", "[world][move]") {
     SimulationConfig config = quietConfig();

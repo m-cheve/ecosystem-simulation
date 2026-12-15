@@ -226,6 +226,14 @@ std::optional<std::size_t> World::nearestFood(Vec2 position,
     return result;
 }
 
+float World::energyCostPerSecond(const Agent& agent) const noexcept {
+    return config_.moveCostPerUnit * length(agent.velocity) +
+           config_.metabolismPerSecond +
+           config_.perceptionCostPerUnit *
+           agent.genome.perceptionRadius
+    ;
+}
+
 void World::steerAgents(double dt) {
     // dt was already validated by step().
     const float fdt = static_cast<float>(dt);
@@ -282,11 +290,7 @@ void World::moveAgents(double dt) {
 
     for (Agent& agent : agents_) {
         const Vec2 newPosition = wrap(agent.position + agent.velocity * fdt);
-        const float energyCost = (config_.moveCostPerUnit * length(agent.velocity) +
-                config_.metabolismPerSecond +
-                config_.perceptionCostPerUnit *
-                agent.genome.perceptionRadius
-            ) * fdt;
+        const float energyCost = energyCostPerSecond(agent) * fdt;
 
         agent.position = newPosition;
         agent.energy -= energyCost;
